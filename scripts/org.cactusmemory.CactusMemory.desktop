@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=CactusMemory
+Comment=Search your local scientific library
+Exec=cactusmemory --show
+Icon=cactusmemory
+Terminal=false
+Categories=Utility;Education;
+StartupNotify=true
