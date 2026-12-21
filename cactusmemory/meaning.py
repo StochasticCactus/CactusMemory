@@ -9,7 +9,7 @@ import threading
 import time
 from pathlib import Path
 
-from .store import Cancelled
+from .store import Cancelled, symbol_context
 
 REV = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
 FILES = {
@@ -128,7 +128,7 @@ class Model:
             if stop():
                 raise Cancelled
             batch = con.execute(
-                """SELECT id,digest,title,context,body FROM passages p WHERE id>?
+                """SELECT id,digest,title,context,body,path FROM passages p WHERE id>?
                 AND NOT EXISTS(SELECT 1 FROM vectors v WHERE v.digest=p.digest AND revision=?)
                 ORDER BY id LIMIT 12""",
                 (cursor, REV),
@@ -138,6 +138,16 @@ class Model:
             cursor = batch[-1][0]
             texts = {r[1]: f"{r[2]} {r[3]}\n{r[4]}" for r in batch}
             vectors = self.encode(list(texts.values()))
+            # Average a natural-language symbol/module representation with the
+            # complete source for code. Long expressions can obscure the name.
+            symbols = {r[1]: symbol_context(r[5], r[2]) for r in batch}
+            indices = [i for i, digest in enumerate(texts) if symbols[digest]]
+            if indices:
+                import numpy as np
+
+                labels = [symbols[d] for d in texts if symbols[d]]
+                mixed = vectors[indices] + self.encode(labels)
+                vectors[indices] = mixed / np.linalg.norm(mixed, axis=1, keepdims=True)
             if stop():
                 raise Cancelled
             with con:

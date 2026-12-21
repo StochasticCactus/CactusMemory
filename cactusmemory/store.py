@@ -61,8 +61,25 @@ def current(path, stamp):
         return False
 
 
+def symbol_context(path, title):
+    file = Path(path)
+    if KINDS.get(file.suffix.lower()) in {
+        "Python",
+        "C",
+        "C++",
+        "Rust",
+        "Shell",
+        "Fortran",
+    }:
+        return (title + " " + file.stem).replace("_", " ")
+    return ""
+
+
 def insert(con, path, p):
-    digest = hashlib.sha256(p.embedding_text.encode()).digest()
+    content = p.embedding_text
+    if label := symbol_context(path, p.title):
+        content += "\0" + label
+    digest = hashlib.sha256(content.encode()).digest()
     key = con.execute(
         "INSERT INTO passages VALUES(NULL,?,?,?,?,?,?,?,?,?,?)",
         (str(path), *astuple(p), digest),
@@ -193,6 +210,16 @@ def reconcile(con, roots, patterns=(), stop=lambda: False, progress=lambda s: No
                     raise OSError
                 warnings = []
                 with con:
+                    # Save vectors from the previous file transaction on disk
+                    # so the deletion trigger cannot evict unchanged passages.
+                    con.execute(
+                        "CREATE TEMP TABLE IF NOT EXISTS reuse AS SELECT * FROM vectors LIMIT 0"
+                    )
+                    con.execute(
+                        """INSERT INTO reuse SELECT v.* FROM vectors v
+                        JOIN passages p ON p.digest=v.digest WHERE p.path=?""",
+                        (name,),
+                    )
                     con.execute("DELETE FROM files WHERE path=?", (name,))
                     con.execute(
                         "INSERT INTO files VALUES(?,?,?,?,?,?)",
@@ -220,6 +247,9 @@ def reconcile(con, roots, patterns=(), stop=lambda: False, progress=lambda s: No
                         )
                     if not current(path, stamp):
                         raise OSError
+                    con.execute("""INSERT OR IGNORE INTO vectors SELECT * FROM reuse r
+                        WHERE EXISTS(SELECT 1 FROM passages p WHERE p.digest=r.digest)""")
+                    con.execute("DELETE FROM reuse")
                     if warnings:
                         con.execute(
                             "UPDATE files SET issue=? WHERE path=?",

@@ -28,6 +28,11 @@ def lexical(con, q, strict):
     words = re.findall(r"[^\W_]+", q)
     special = bool(re.search(r"[^\w\s]|_", q)) and " " not in q
     literal = strict or special or not words
+    if not literal and len(words) > 1:
+        common = set(
+            "a an the of under on for with i did where how in to is do a o as os um uma de do da para em no na sob que por como".split()
+        )
+        words = [w for w in words if w not in common] or words
     if not words:
         return [
             r[0]
@@ -67,7 +72,7 @@ def search(con, query, model=None, stop=lambda: False, limit=50):
             for ranking in [keys, semantic]:
                 for i, key in enumerate(ranking):
                     scores[key] = scores.get(key, 0) + 1 / (60 + i)
-            if re.search(r"[^\w\s]|_", q):
+            if " " not in q and re.search(r"[^\w\s]|_", q):
                 for key in keys:
                     scores[key] += 1
             elif keys:
