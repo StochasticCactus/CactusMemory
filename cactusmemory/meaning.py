@@ -1,0 +1,183 @@
+"""The installer is the only network client. Inference consumes verified bytes only."""
+
+import hashlib
+import heapq
+import os
+import shutil
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from .store import Cancelled
+
+REV = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+FILES = {
+    "onnx/model.onnx": (
+        470268510,
+        "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665",
+    ),
+    "tokenizer.json": (
+        17082730,
+        "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+    ),
+}
+
+
+def install(target, source, stop, progress):
+    import urllib.request
+
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        for name, (size, digest) in FILES.items():
+            out = Path(tmp) / name
+            out.parent.mkdir(exist_ok=True)
+            src = (
+                (source / name).open("rb")
+                if source
+                else urllib.request.urlopen(
+                    f"https://huggingface.co/intfloat/multilingual-e5-small/resolve/{REV}/{name}",
+                    timeout=20,
+                )
+            )
+            h = hashlib.sha256()
+            with src, out.open("wb") as f:
+                while block := src.read(1024**2):
+                    if stop():
+                        raise Cancelled
+                    f.write(block)
+                    h.update(block)
+                    if f.tell() > size:
+                        raise ValueError("Unexpected model size")
+                    if f.tell() % (8 * 1024**2) == 0:
+                        progress(f"Installing {name} · {100 * f.tell() // size}%")
+            if h.hexdigest() != digest:
+                raise ValueError("Model verification failed")
+        if stop():
+            raise Cancelled
+        if target.exists():
+            shutil.rmtree(target)
+        os.replace(tmp, target)
+
+
+class Model:
+    def __init__(self, folder):
+        self.folder = folder
+        self.session = None
+        self.lock = threading.Lock()
+        self.last = 0
+        self.warmup = 0
+
+    def release(self, idle=0):
+        with self.lock:
+            if time.monotonic() - self.last >= idle:
+                self.tokenizer = self.session = None
+
+    def load(self):
+        with self.lock:
+            if self.session is None:
+                start = time.monotonic()
+                import onnxruntime as ort
+                from tokenizers import Tokenizer
+
+                for name, (_, expected) in FILES.items():
+                    with (self.folder / name).open("rb") as f:
+                        if hashlib.file_digest(f, "sha256").hexdigest() != expected:
+                            raise ValueError("Invalid model")
+                tokenizer = Tokenizer.from_file(str(self.folder / "tokenizer.json"))
+                tokenizer.enable_truncation(max_length=512)
+                tokenizer.enable_padding(pad_id=1, pad_token="<pad>")
+                options = ort.SessionOptions()
+                options.intra_op_num_threads = 2
+                options.inter_op_num_threads = 1
+                options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+                self.tokenizer = tokenizer
+                self.session = ort.InferenceSession(
+                    str(self.folder / "onnx/model.onnx"),
+                    options,
+                    providers=["CPUExecutionProvider"],
+                )
+                self.warmup = time.monotonic() - start
+            self.last = time.monotonic()
+            return self.tokenizer, self.session
+
+    def encode(self, texts, query=False):
+        import numpy as np
+
+        tok, sess = self.load()
+        enc = tok.encode_batch(
+            [("query: " if query else "passage: ") + s for s in texts]
+        )
+        mask = np.array([e.attention_mask for e in enc], dtype=np.int64)
+        inputs = {
+            "input_ids": np.array([e.ids for e in enc], dtype=np.int64),
+            "attention_mask": mask,
+            "token_type_ids": np.zeros_like(mask),
+        }
+        hidden = sess.run(None, {i.name: inputs[i.name] for i in sess.get_inputs()})[0]
+        vectors = (hidden * mask[:, :, None].astype("float32")).sum(1) / mask.sum(
+            1, keepdims=True
+        )
+        return (vectors / np.linalg.norm(vectors, axis=1, keepdims=True)).astype(
+            "float32"
+        )
+
+    def fill(self, con, stop, progress):
+        cursor = 0
+        total = 0
+        while True:
+            if stop():
+                raise Cancelled
+            batch = con.execute(
+                """SELECT id,digest,title,context,body FROM passages p WHERE id>?
+                AND NOT EXISTS(SELECT 1 FROM vectors v WHERE v.digest=p.digest AND revision=?)
+                ORDER BY id LIMIT 12""",
+                (cursor, REV),
+            ).fetchall()
+            if not batch:
+                return
+            cursor = batch[-1][0]
+            texts = {r[1]: f"{r[2]} {r[3]}\n{r[4]}" for r in batch}
+            vectors = self.encode(list(texts.values()))
+            if stop():
+                raise Cancelled
+            with con:
+                con.executemany(
+                    "INSERT OR IGNORE INTO vectors VALUES(?,?,?)",
+                    (
+                        (d, REV, v.astype("<f2").tobytes())
+                        for d, v in zip(texts, vectors)
+                    ),
+                )
+            total += len(texts)
+            progress(f"Search by meaning · {total} passages")
+
+    def nearest(self, con, query, stop):
+        import numpy as np
+
+        rows = con.execute(
+            """SELECT p.id,v.vector FROM vectors v JOIN passages p
+            ON p.digest=v.digest WHERE revision=?""",
+            (REV,),
+        )
+        if not (batch := rows.fetchmany(2048)):
+            return []
+        vec = self.encode([query], query=True)[0]
+        best = []
+        while batch:
+            if stop():
+                raise Cancelled
+            matrix = np.frombuffer(b"".join(r[1] for r in batch), dtype="<f2").reshape(
+                len(batch), -1
+            )
+            scores = np.einsum("ij,j->i", matrix, vec, dtype=np.float32)
+            n = min(len(batch), 100)
+            best = heapq.nlargest(
+                100,
+                best
+                + [
+                    (float(scores[i]), -batch[i][0])
+                    for i in np.argpartition(scores, -n)[-n:]
+                ],
+            )
+            batch = rows.fetchmany(2048)
+        return [-key for _, key in best]
