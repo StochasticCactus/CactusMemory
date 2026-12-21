@@ -1,0 +1,169 @@
+import pytest
+from PySide6.QtCore import Qt
+from test_library import QUOTE, fixtures
+
+from cactusmemory import shortcuts, store
+from cactusmemory.app import Instance
+from cactusmemory.engine import Engine
+from cactusmemory.search import search
+from cactusmemory.settings import Settings
+from cactusmemory.window import Window
+
+
+@pytest.fixture
+def desktop(tmp_path, qtbot):
+    e = Engine(tmp_path / "profile")
+    root = fixtures(tmp_path / "files")
+    for i in range(10):
+        (root / f"article{i}.md").write_text(f"# Topic {i}\nentropy")
+    e.save(roots=[str(root)])
+    w = Window(e, shortcuts.Shortcuts(e))
+    qtbot.addWidget(w)
+    w.present()
+    qtbot.waitUntil(lambda: not e.busy)
+    yield w, root
+    w.shortcuts.close()
+    e.shutdown()
+    e.deleteLater()
+
+
+def test_return_state(desktop, qtbot):
+    w, _ = desktop
+    top = w.field.mapToGlobal(w.field.rect().topLeft())
+    w.field.setText("entropy")
+    qtbot.waitUntil(lambda: w.list.count() == 13)
+    assert w.field.mapToGlobal(w.field.rect().topLeft()) == top
+    assert w.list.geometry().bottom() < w.footer.geometry().top()
+    for _ in range(9):
+        qtbot.keyClick(w.field, Qt.Key_Down)
+    qtbot.wait(100)
+    scroll = w.list.verticalScrollBar().value()
+    assert scroll > 0
+    qtbot.keyClick(w.field, Qt.Key_Return)
+    assert w.dialog.view.isReadOnly()
+    qtbot.keyClick(w.dialog, Qt.Key_Escape)
+    assert w.list.currentRow() == 9 and w.field.text() == "entropy"
+    assert w.list.verticalScrollBar().value() == scroll
+    qtbot.mouseClick(w.previous.button, Qt.LeftButton)
+    assert w.dialog
+    w.dialog.reject()
+    w.activateWindow()
+    qtbot.wait(50)
+    qtbot.keyClick(w.field, Qt.Key_Escape)
+    assert not w.field.text()
+    qtbot.keyClick(w.field, Qt.Key_Escape)
+    assert not w.isVisible()
+
+
+def test_pdf_and_stale(desktop, qtbot):
+    w, root = desktop
+    w.field.setText('"' + QUOTE + '"')
+    qtbot.waitUntil(lambda: w.list.count() == 1)
+    w.open_hit()
+    assert w.dialog.view.pageNavigator().currentPage() == 2
+    assert not w.dialog.doc.render(2, w.size()).isNull()
+    w.dialog.reject()
+    (root / "book.pdf").write_bytes(b"modified")
+    w.open_hit()
+    assert not hasattr(w.dialog, "view")
+    w.dialog.reject()
+
+
+def test_settings_and_activation(desktop, qtbot):
+    w, _ = desktop
+    dlg = Settings(w)
+    dlg.show()
+    qtbot.mouseClick(dlg.pause, Qt.LeftButton)
+    assert w.e.config["paused"]
+    dlg.reject()
+    first = Instance(w.e.base)
+    first.start(w)
+    w.close()
+    other = Instance(w.e.base)
+    assert first.owner and not other.owner
+    qtbot.waitUntil(w.isVisible)
+    first.close()
+
+
+@pytest.mark.parametrize("background", [False, True])
+def test_modes(desktop, qtbot, background):
+    w, root = desktop
+    e = w.e
+    e.apply(background=background)
+    qtbot.waitUntil(lambda: not e.busy)
+    w.close()
+    (root / "impl.py").write_text("newvalue")
+
+    def found():
+        with store.connect(e.db) as c:
+            return bool(search(c, "newvalue"))
+
+    if background:
+        qtbot.waitUntil(found, timeout=4500)
+    else:
+        qtbot.wait(1100)
+        assert not found() and not e.watcher.files()
+    w.present()
+    qtbot.waitUntil(found)
+    other = Engine(e.base)
+    assert other.config["background"] == background
+    other.shutdown()
+
+
+def test_conflict_and_portal_denial(desktop, monkeypatch):
+    w, _ = desktop
+
+    class Fake:
+        closed = False
+
+        def __init__(self, sequence, show):
+            if sequence == "Alt+X":
+                raise ValueError
+            self.show = show
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(shortcuts, "backend", lambda: Fake)
+    keys = w.shortcuts
+    keys.show.connect(w.present)
+    keys.set("Ctrl+J")
+    old = keys.binding
+    w.close()
+    old.show()
+    assert w.isVisible()
+    keys.set("Alt+X")
+    assert keys.error and keys.binding is old and not old.closed
+
+    class Denied(Fake):
+        def begin(self, done):
+            done(self, False)
+
+    monkeypatch.setattr(shortcuts, "backend", lambda: Denied)
+    keys.set("Alt+P")
+    assert keys.binding is old
+    monkeypatch.setattr(shortcuts, "backend", lambda: Fake)
+    keys.set("Alt+N")
+    assert old.closed
+    keys.set("")
+    assert not keys.binding and not w.e.config["shortcut"]
+
+
+def test_isolated_sample_and_missing_model(desktop, qtbot):
+    w, _ = desktop
+    e = w.e
+    w.switch(True)
+    qtbot.waitUntil(lambda: not e.busy)
+    w.field.setText("star_flux")
+    qtbot.waitUntil(lambda: not w.pending)
+    assert w.list.count() == 0
+    w.switch(False)
+    e.apply(meaning=True)
+    qtbot.waitUntil(lambda: not e.busy)
+    assert any("Model unavailable" in issue for issue in e.problems)
+    w.field.setText("star_flux")
+    qtbot.waitUntil(lambda: w.list.count() == 1)
+    w.open_hit()
+    assert "star_flux" in w.dialog.view.toPlainText()
+    assert "hiddenoutput" not in w.dialog.view.toPlainText()
+    w.dialog.reject()
