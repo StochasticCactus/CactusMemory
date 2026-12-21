@@ -1,0 +1,45 @@
+name: Desktop packages
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      QT_QPA_PLATFORM: offscreen
+      TOKENIZERS_PARALLELISM: "false"
+      CACTUS_TEST_MODEL: ${{ github.workspace }}/build-model
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 xvfb xdotool x11-utils
+      - run: uv sync --locked
+      - run: uv run --locked ruff check . && uv run --locked ruff format --check .
+      - name: Download pinned and verified test model
+        run: |
+          uv run --locked python -c 'from pathlib import Path; from cactusmemory.meaning import install; install(Path("build-model"), None, lambda: False, print)'
+      - run: uv run --locked pytest -q
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a env QT_QPA_PLATFORM=xcb uv run --locked python scripts/check_x11.py
+      - run: uv run --locked python scripts/build.py
+      - if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent dist/CactusMemory.app dist/CactusMemory-macOS-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CactusMemory-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          if-no-files-found: error
