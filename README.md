@@ -1,3 +1,25 @@
 # CactusMemory
 
-Local search for scientific documents, notes, notebooks and source code on Linux and macOS.
+Search scientific documents, source code and notebooks on your computer. Every result opens the original page, cell or lines. No accounts, telemetry or generated answers.
+
+![Search for entropy in the sample library](docs/screens/search-732.png)
+
+## Start here
+
+- **Linux x86-64** — Extract the archive into a permanent location. Double-click the `cactusmemory` executable. To add the desktop entry and a link in `~/.local/bin`, run `sh install.sh` from the extracted directory. The bundled runtime still needs desktop libraries such as OpenGL, xkbcommon and XCB.
+- **macOS 14+ on Apple silicon** — The build target is CactusMemory.app. There is no Developer ID signature or notarization. See [verification status](PROGRESS.md) before using a build.
+- **From source** — Install uv and run `uv run --locked cactusmemory` in this checkout. Python 3.12 and dependencies are managed by uv.
+
+Choose **Try sample library** for an isolated demonstration or **Choose folders** for your documents. In Settings, use **My library** to leave the sample. Indexing reads selected working files and stores text in a private local SQLite index. The index is unencrypted. Select only folders you want searchable. Add comma-separated Git-style exclusions such as `private/, *.draft.md` and refresh after changing a mounted volume. Forgetting a folder and clearing the index leave the originals untouched. Clearing pauses indexing until Resume.
+
+Search for `entropy`, `termodinamica`, `integrate_simpson` or `C++`. Use double quotes for literal phrases. Arrows select, Enter opens, and Escape returns, clears or dismisses. Ctrl+K on Linux and Cmd+K on macOS focus search. **+N** expands more passages from a file. **Reveal** opens its location. The notebook reader shows the matched cell without outputs. PDF references count physical pages from one.
+
+Settings controls indexing while hidden, pause, refresh, global shortcut registration and Quit. Launch again or assign `cactusmemory --show` to a desktop shortcut. The OS may restrict window activation. No login item is installed.
+
+## Optional meaning search
+
+Enable **Search by meaning** and confirm a one-time 488 MB download, or install a folder containing `tokenizer.json` and `onnx/model.onnx` from [multilingual-e5-small, MIT](https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3). Both files are checked against pinned SHA-256 digests. Queries, files and vectors stay local. The CPU model loads on demand. Turn the toggle off for keyword search or remove the model and cached vectors in Settings.
+
+## Development and verification
+
+Run `uv sync --locked`, then `QT_QPA_PLATFORM=offscreen uv run pytest -q`. Set `CACTUS_TEST_MODEL` to the model folder to include the real inference test. Build on the destination OS with `uv run python scripts/build.py`. Packages and a smoke-test PDF appear in `dist/`. See [measurements and checks](docs/verification.md), [screenshots](docs/screens), [roadmap](ROADMAP.md) and [handoff](PROGRESS.md).
