@@ -75,57 +75,13 @@ class Carbon:
         import ctypes as c
 
         mods, key = parse(sequence)
-        codes = dict(
-            zip(
-                "ASDFH GZXCV BQWERYT123465=97-80]OU[IP LJK '  ,/NM.".replace(" ", ""),
-                [
-                    0,
-                    1,
-                    2,
-                    3,
-                    4,
-                    5,
-                    6,
-                    7,
-                    8,
-                    9,
-                    11,
-                    12,
-                    13,
-                    14,
-                    15,
-                    16,
-                    17,
-                    18,
-                    19,
-                    20,
-                    21,
-                    22,
-                    23,
-                    24,
-                    25,
-                    26,
-                    27,
-                    28,
-                    29,
-                    30,
-                    31,
-                    32,
-                    33,
-                    34,
-                    35,
-                    37,
-                    38,
-                    40,
-                    39,
-                    43,
-                    44,
-                    45,
-                    46,
-                    47,
-                ],
-            )
-        )
+        # Physical ANSI positions in Carbon virtual-key order.
+        codes = {
+            char: index
+            for index, char in enumerate("ASDFHGZXCV BQWERYT123465 97 80 OU IP")
+            if char != " "
+        }
+        codes.update({"L": 37, "J": 38, "K": 40, "N": 45, "M": 46})
         codes["Space"] = 49
         # Qt portable Ctrl is Command on macOS. Meta maps to physical Control.
         flags = sum(

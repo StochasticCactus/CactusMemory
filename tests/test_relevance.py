@@ -79,6 +79,8 @@ def test_real_model(tmp_path, monkeypatch):
                 len(LABELS),
             )
             assert ranks[3] == 1
+            if engine:
+                assert all(ranks[:2])
         assert not search(con, '"area under a curve"', model)
         assert model.warmup > 0
 

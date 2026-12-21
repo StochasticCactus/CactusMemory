@@ -197,9 +197,7 @@ def reconcile(con, roots, patterns=(), stop=lambda: False, progress=lambda s: No
                 )
             }
             # An unmounted volume may leave an empty mount point.
-            if any(v.split(":")[1] != str(device) for v in old.values()) and not any(
-                root.iterdir()
-            ):
+            if old and all(v.split(":")[1] != str(device) for v in old.values()):
                 raise OSError
             for path, repo in walk(root, patterns, watch, stop):
                 name = str(path)
@@ -240,6 +238,9 @@ def reconcile(con, roots, patterns=(), stop=lambda: False, progress=lambda s: No
                     except (Cancelled, sqlite3.Error):
                         raise
                     except Exception as e:
+                        # A decode failure after a valid prefix must not leave
+                        # binary or malformed files partially searchable.
+                        con.execute("DELETE FROM passages WHERE path=?", (name,))
                         warnings.append(
                             str(e)
                             if type(e) is ValueError

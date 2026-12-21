@@ -54,12 +54,34 @@ class Instance(QObject):
 
 
 def smoke(window, pdf, model):
+    # Exercise extraction, the frozen SQLite build and the real results view.
+    import shutil
+
     from PySide6.QtPdf import QPdfDocument
 
+    from . import store
     from .meaning import Model
+    from .search import search
 
+    root = window.e.base / "fixture"
+    root.mkdir()
+    shutil.copyfile(pdf, root / "smoke.pdf")
+    (root / "note.md").write_text("# Smoke test\nCactusMemory validation")
+    with store.connect(window.e.db) as con:
+        store.reconcile(con, [root])
+        hits = search(con, "validation")
+        if (
+            not hits
+            or con.execute("SELECT COUNT(*) FROM files WHERE issue!=''").fetchone()[0]
+        ):
+            raise RuntimeError("Packaged indexing failed")
+    window.e.save(roots=[str(root)])
     window.present()
+    window.field.setText("validation")
+    window.populate(window.e.generation, hits)
     QApplication.processEvents()
+    if window.list.count() != 1:
+        raise RuntimeError("Results failed")
     if not window.isVisible():
         raise RuntimeError("Window failed")
     doc = QPdfDocument(window)
@@ -88,10 +110,11 @@ def main():
     app.setQuitOnLastWindowClosed(False)
     if args.smoke:
         with tempfile.TemporaryDirectory() as folder:
-            smoke(Window(Engine(Path(folder))), args.smoke, args.model)
+            smoke(Window(Engine(Path(folder).resolve())), args.smoke, args.model)
         return 0
     base = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))
     base.mkdir(parents=True, exist_ok=True, mode=0o700)
+    base = base.resolve()
     instance = Instance(base)
     if not instance.owner:
         return 0

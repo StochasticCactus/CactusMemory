@@ -25,7 +25,7 @@ def capture():
     dest = Path("docs/screens")
     dest.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as d:
-        e = Engine(Path(d))
+        e = Engine(Path(d).resolve())
         w = Window(e, Shortcuts(e))
         for size in [732, 490]:
             w.field.clear()

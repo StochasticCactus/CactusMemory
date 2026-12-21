@@ -67,7 +67,11 @@ def notebook(path):
         book = json.load(f)
     for i, c in enumerate(book["cells"], 1):
         if c.get("cell_type") in ("markdown", "code"):
-            yield i, c.get("id", ""), c["cell_type"], "".join(c["source"])
+            source = "".join(c["source"])
+            ident = c.get("id", "")
+            if not isinstance(ident, str):
+                raise ValueError("Invalid cell ID")
+            yield i, ident, c["cell_type"], source
 
 
 HEADINGS = {

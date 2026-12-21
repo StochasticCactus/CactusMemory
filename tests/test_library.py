@@ -158,3 +158,66 @@ def test_vectors(library):
 
 def test_version():
     assert VERSION >= 1
+
+
+def test_partial_restart_and_reuse(tmp_path):
+    import numpy as np
+
+    root = tmp_path / "root"
+    root.mkdir()
+    for i in range(20):
+        (root / f"{i}.md").write_text(f"# Part {i}\nparticle {i}\n# Note\ncommon")
+    db = tmp_path / "data.db"
+    store.init(db)
+    calls = []
+
+    class Counting(Model):
+        def encode(self, texts, query=False):
+            if not query:
+                calls.extend(texts)
+            return np.ones((len(texts), 384), dtype="float32")
+
+    interrupted = []
+    with store.connect(db) as con:
+        with pytest.raises(store.Cancelled):
+            store.reconcile(
+                con, [root], stop=lambda: bool(interrupted), progress=interrupted.append
+            )
+        assert len(search(con, "particle")) == 1
+    with store.connect(db) as con:
+        store.reconcile(con, [root])
+        model = Counting(None)
+        with pytest.raises(store.Cancelled):
+            model.fill(con, lambda: len(calls) >= 12, lambda s: None)
+        assert len(search(con, "particle", model)) == 20
+        model.fill(con, lambda: False, lambda s: None)
+        calls.clear()
+        (root / "3.md").write_text("# Part 3\nparticle replacement\n# Note\ncommon")
+        store.reconcile(con, [root])
+        model.fill(con, lambda: False, lambda s: None)
+        assert len(calls) == 1
+        assert "replacement" in calls[0]
+        assert not search(con, '"particle 3"')
+        store.forget(con)
+        assert not con.execute("SELECT * FROM vectors").fetchone()
+
+
+def test_private_exclusions_and_nested_negation(tmp_path):
+    db = tmp_path / "private" / "index"
+    store.init(db)
+    assert db.stat().st_mode & 0o077 == 0
+    root = tmp_path / "root"
+    folder = root / "sub"
+    folder.mkdir(parents=True)
+    (root / ".gitignore").write_text("*.md\n")
+    (folder / ".gitignore").write_text("!keep.md\n")
+    (folder / "keep.md").write_text("included")
+    (folder / "drop.md").write_text("ignored")
+    (folder / "bin.txt").write_bytes(b"binary\n" * 500 + b"\x00")
+    with store.connect(db) as con:
+        store.reconcile(con, [root])
+        assert search(con, "included")
+        assert not search(con, "ignored")
+        assert not search(con, "binary")
+        store.reconcile(con, [root], ["sub/"])
+        assert not search(con, "included")

@@ -147,3 +147,23 @@ def test_conflict_and_portal_denial(desktop, monkeypatch):
     assert old.closed
     keys.set("")
     assert not keys.binding and not w.e.config["shortcut"]
+
+
+def test_isolated_sample_and_missing_model(desktop, qtbot):
+    w, _ = desktop
+    e = w.e
+    w.switch(True)
+    qtbot.waitUntil(lambda: not e.busy)
+    w.field.setText("star_flux")
+    qtbot.waitUntil(lambda: not w.pending)
+    assert w.list.count() == 0
+    w.switch(False)
+    e.apply(meaning=True)
+    qtbot.waitUntil(lambda: not e.busy)
+    assert any("Model unavailable" in issue for issue in e.problems)
+    w.field.setText("star_flux")
+    qtbot.waitUntil(lambda: w.list.count() == 1)
+    w.open_hit()
+    assert "star_flux" in w.dialog.view.toPlainText()
+    assert "hiddenoutput" not in w.dialog.view.toPlainText()
+    w.dialog.reject()

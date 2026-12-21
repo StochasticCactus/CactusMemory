@@ -61,7 +61,10 @@ else:
         "cactusmemory.svg",
     ]:
         shutil.copyfile(Path("scripts") / file, binary.parent / file)
-    shutil.make_archive("dist/CactusMemory-linux-x86_64", "gztar", dist, name)
+    subprocess.run(
+        ["tar", "-czf", "dist/CactusMemory-linux-x86_64.tar.gz", "-C", str(dist), name],
+        check=True,
+    )
 pdf = dist / "smoke.pdf"
 canvas = Canvas(str(pdf))
 canvas.drawString(50, 500, "A synthetic page for Qt PDF")

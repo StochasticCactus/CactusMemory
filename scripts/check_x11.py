@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as temp:
     keys = Shortcuts(engine)
     w = Window(engine, keys)
     keys.show.connect(w.present)
-    other = subprocess.Popen(["xmessage", "-name", "Fixture", "Testing activation"])
+    other = subprocess.Popen(["xmessage", "-title", "Fixture", "Testing activation"])
     try:
         wid = subprocess.check_output(
             ["xdotool", "search", "--sync", "--name", "Fixture"], timeout=10
