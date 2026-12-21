@@ -55,6 +55,7 @@ class Engine(QObject):
     finished = Signal(object)
     changed = Signal()
     updated = Signal()
+    scanned = Signal(object, object)
 
     def __init__(self, base):
         super().__init__()
@@ -92,6 +93,7 @@ class Engine(QObject):
         self.last_scan = self.last_check
         self.heartbeat.start()
         self.finished.connect(self.done)
+        self.scanned.connect(self.observe)
         for name in ("library.db", "sample.db"):
             store.init(base / name)
 
@@ -122,7 +124,7 @@ class Engine(QObject):
             self.refresh()
         self.last_check = now
         if self.model.session is not None and time.monotonic() - self.model.last > 120:
-            self.model.release(120)
+            self.reader.submit(self.model.release, 120)
 
     def schedule(self, *args):
         if self.active:
@@ -168,10 +170,15 @@ class Engine(QObject):
                 watched, issues = store.reconcile(
                     con, roots, config["patterns"], stop, self.status.emit
                 )
+                if stop():
+                    raise store.Cancelled
+                self.scanned.emit(stop, watched)
                 self.updated.emit()
                 if config["meaning"] and not stop():
                     try:
-                        self.model.fill(con, stop, self.status.emit)
+                        self.model.fill(
+                            con, lambda: stop() or self.pending, self.status.emit
+                        )
                     except (OSError, ValueError, RuntimeError):
                         issues.append("Model unavailable. Reinstall in Settings.")
                 return watched, issues
@@ -203,6 +210,15 @@ class Engine(QObject):
 
         self.writer.submit(run)
 
+    def observe(self, stop, watched):
+        if not self.active or stop() or not watched:
+            return
+        old = set(self.watcher.files() + self.watcher.directories())
+        if old - watched:
+            self.watcher.removePaths(list(old - watched))
+        if watched - old and self.watcher.addPaths(list(watched - old)):
+            self.problems.append("Some paths cannot be watched. Use Refresh.")
+
     def done(self, result):
         self.busy = False
         if self.closed:
@@ -215,12 +231,7 @@ class Engine(QObject):
                 result = None
         if result is not None:
             watched, self.problems = result
-            if self.active and watched:
-                old = set(self.watcher.files() + self.watcher.directories())
-                if old - watched:
-                    self.watcher.removePaths(list(old - watched))
-                if watched - old and self.watcher.addPaths(list(watched - old)):
-                    self.problems.append("Some paths cannot be watched. Use Refresh.")
+            self.observe(lambda: False, watched)
         self.status.emit(
             "Indexing paused"
             if self.config["paused"]

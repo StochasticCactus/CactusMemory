@@ -108,7 +108,7 @@ class Settings(QDialog):
         self.meaning.clicked.connect(self.toggle)
         v.addWidget(self.meaning)
         label(
-            "Multilingual E5 small · 488 MB download and local storage, plus about 85 MB per 100,000 passages. After installation, search works offline."
+            "Multilingual E5 small · 488 MB download and local storage, plus about 115 MB per 100,000 passages. After installation, search works offline."
         )
         h = row()
         self.local = button(h, "Install from folder", self.local_model)

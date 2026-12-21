@@ -40,6 +40,13 @@ class Instance(QObject):
         self.listener.fileChanged.connect(lambda *_: window.present())
         QApplication.instance().installEventFilter(self)
 
+    def close(self):
+        if self.owner:
+            QApplication.instance().removeEventFilter(self)
+            self.listener.removePath(str(self.path))
+            self.lock.unlock()
+            self.owner = False
+
     def eventFilter(self, obj, event):
         if event.type() == QEvent.ApplicationActivate and not self.win.isVisible():
             self.win.present()
@@ -97,6 +104,7 @@ def main():
         keys.set(engine.config["shortcut"])
     app.aboutToQuit.connect(keys.close)
     app.aboutToQuit.connect(engine.shutdown)
+    app.aboutToQuit.connect(instance.close)
     win.present()
     return app.exec()
 

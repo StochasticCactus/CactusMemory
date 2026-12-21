@@ -55,9 +55,11 @@ def icon(kind, color, size):
 
 
 class Elided(QLabel):
-    def __init__(self, text, middle=False):
+    def __init__(self, text, middle=False, query=""):
         super().__init__()
         self.full = text
+        self.query = fold(query.strip('"'))
+        self.selected = False
         self.mode = Qt.ElideMiddle if middle else Qt.ElideRight
         self.setTextFormat(Qt.PlainText)
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -65,6 +67,23 @@ class Elided(QLabel):
 
     def resizeEvent(self, event):
         self.setText(self.fontMetrics().elidedText(self.full, self.mode, self.width()))
+
+    def paintEvent(self, event):
+        # Paint only a verified occurrence in the elided plain text.
+        text = self.text()
+        offset = fold(text).find(self.query)
+        if self.query and offset >= 0 and len(fold(text)) == len(text):
+            fm = self.fontMetrics()
+            start = fm.horizontalAdvance(text[:offset])
+            width = fm.horizontalAdvance(text[offset : offset + len(self.query)])
+            painter = QPainter(self)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(
+                QColor(255, 255, 255, 50) if self.selected else QColor(248, 182, 0, 65)
+            )
+            painter.drawRoundedRect(start, 0, width, self.height(), 3, 3)
+            painter.end()
+        super().paintEvent(event)
 
 
 class Row(QFrame):
@@ -96,7 +115,7 @@ class Row(QFrame):
             (body, 14, False),
             (hit.reference, 12, False),
         ]:
-            label = Elided(text, size == 12)
+            label = Elided(text, size == 12, win.field.text() if size != 12 else "")
             font = label.font()
             font.setPixelSize(size)
             font.setBold(bold)
@@ -105,7 +124,7 @@ class Row(QFrame):
                 label.setObjectName("ref")
             v.addWidget(label)
         if hit.more:
-            extra = QPushButton(f"+{len(hit.more)}")
+            self.more = extra = QPushButton(f"+{len(hit.more)}")
             extra.setToolTip("More matches in this file")
             extra.clicked.connect(lambda: win.expand(self))
             h.addWidget(extra)
@@ -124,7 +143,14 @@ class Row(QFrame):
             if selected or pal.base().color().lightness() < 100
             else "rgba(52,69,99,16)"
         )
-        ref = ink if selected else pal.placeholderText().color().name()
+        for field in self.findChildren(Elided):
+            field.selected = selected
+            field.update()
+        ref = (
+            ink
+            if selected
+            else ("#59636f" if pal.base().color().lightness() > 128 else "#c2c8d6")
+        )
         self.symbol.setPixmap(icon(self.hit.kind, ink, 22))
         self.setStyleSheet(f"""QFrame#row {{background:{bg};border-radius:12px}}
             QLabel, QPushButton {{background:transparent;color:{ink};border:0}}
@@ -195,6 +221,7 @@ class Window(QWidget):
         start.addLayout(line)
         v.addWidget(self.welcome)
         self.message = QLabel()
+        self.message.setTextFormat(Qt.PlainText)
         self.message.setObjectName("status")
         v.addWidget(self.message)
         self.list = QListWidget()
@@ -392,8 +419,8 @@ class Window(QWidget):
         for i, hit in enumerate(row.hit.more[:30], 1):
             self.add(hit, index + i)
         row.hit.more = row.hit.more[30:]
-        if not row.hit.more:
-            row.findChildren(QPushButton)[0].hide()
+        row.more.setText(f"+{len(row.hit.more)}")
+        row.more.setVisible(bool(row.hit.more))
         self.layout_panel()
 
     def open_hit(self, row=None):

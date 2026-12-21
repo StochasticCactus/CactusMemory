@@ -24,6 +24,7 @@ def desktop(tmp_path, qtbot):
     yield w, root
     w.shortcuts.close()
     e.shutdown()
+    e.deleteLater()
 
 
 def test_return_state(desktop, qtbot):
@@ -81,6 +82,7 @@ def test_settings_and_activation(desktop, qtbot):
     other = Instance(w.e.base)
     assert first.owner and not other.owner
     qtbot.waitUntil(w.isVisible)
+    first.close()
 
 
 @pytest.mark.parametrize("background", [False, True])

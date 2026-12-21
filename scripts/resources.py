@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 import psutil
+from PySide6.QtCore import QEventLoop, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -15,6 +16,7 @@ from cactusmemory.window import Window
 def run():
     proc = psutil.Process()
     app = QApplication([])
+    app.setQuitOnLastWindowClosed(False)
 
     def phase(name, done):
         start = time.monotonic()
@@ -58,11 +60,23 @@ def run():
             phase("reconcile", lambda: not e.busy)
             w.close()
             QTest.qWait(1000)
-            idle = time.monotonic()
-            phase(
-                "hidden background=" + str(background),
-                lambda: time.monotonic() - idle > 10,
+            idle = QEventLoop()
+            timer = QTimer(singleShot=True, timerType=Qt.PreciseTimer)
+            timer.timeout.connect(idle.quit)
+            timer.start(10000)
+            proc.cpu_percent()
+            last = e.last_scan
+            idle.exec()
+            print(
+                "idle 10s background",
+                background,
+                "cpu%",
+                proc.cpu_percent(),
+                "RSS MiB",
+                round(proc.memory_info().rss / 2**20, 1),
+                flush=True,
             )
+            assert e.last_scan == last
             assert not e.busy
             w.present()
             phase("reopen", lambda: not e.busy)
