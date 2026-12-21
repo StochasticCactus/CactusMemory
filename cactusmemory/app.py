@@ -1,0 +1,105 @@
+"""Launcher and single-instance activation, including desktops with custom keybindings."""
+
+import argparse
+import os
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+
+from PySide6.QtCore import (
+    QEvent,
+    QFileSystemWatcher,
+    QLockFile,
+    QObject,
+    QSize,
+    QStandardPaths,
+)
+from PySide6.QtWidgets import QApplication
+
+from .engine import Engine
+from .shortcuts import Shortcuts
+from .window import Window
+
+
+class Instance(QObject):
+    def __init__(self, base):
+        super().__init__()
+        self.lock = QLockFile(str(base / "instance.lock"))
+        self.lock.setStaleLockTime(0)
+        self.path = base / "activate"
+        self.owner = self.lock.tryLock(0)
+        if not self.owner:
+            self.path.write_text(uuid.uuid4().hex)
+        else:
+            self.path.touch()
+            self.listener = QFileSystemWatcher([str(self.path)], self)
+
+    def start(self, window):
+        self.win = window
+        self.listener.fileChanged.connect(lambda *_: window.present())
+        QApplication.instance().installEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.ApplicationActivate and not self.win.isVisible():
+            self.win.present()
+        return False
+
+
+def smoke(window, pdf, model):
+    from PySide6.QtPdf import QPdfDocument
+
+    from .meaning import Model
+
+    window.present()
+    QApplication.processEvents()
+    if not window.isVisible():
+        raise RuntimeError("Window failed")
+    doc = QPdfDocument(window)
+    if (
+        doc.load(pdf) != QPdfDocument.Error.None_
+        or doc.render(0, QSize(240, 320)).isNull()
+    ):
+        raise RuntimeError("PDF failed")
+    if model and Model(Path(model)).encode(["entropy"]).shape != (1, 384):
+        raise RuntimeError("E5 failed")
+    window.e.shutdown()
+    print("CactusMemory smoke passed", flush=True)
+
+
+def main():
+    os.umask(0o077)
+    os.environ["TOKENIZERS_PARALLELISM"] = "false"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--show", action="store_true")
+    parser.add_argument("--smoke", metavar="PDF")
+    parser.add_argument("--model", metavar="FOLDER")
+    args = parser.parse_args()
+    app = QApplication([sys.argv[0]])
+    app.setApplicationName("CactusMemory")
+    app.setDesktopFileName("org.cactusmemory.CactusMemory")
+    app.setQuitOnLastWindowClosed(False)
+    if args.smoke:
+        with tempfile.TemporaryDirectory() as folder:
+            smoke(Window(Engine(Path(folder))), args.smoke, args.model)
+        return 0
+    base = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))
+    base.mkdir(parents=True, exist_ok=True, mode=0o700)
+    instance = Instance(base)
+    if not instance.owner:
+        return 0
+    engine = Engine(base)
+    keys = Shortcuts(engine)
+    win = Window(engine, keys)
+    instance.start(win)
+    keys.show.connect(win.present)
+    if engine.config["shortcut"]:
+        keys.set(engine.config["shortcut"])
+    app.aboutToQuit.connect(keys.close)
+    app.aboutToQuit.connect(engine.shutdown)
+    win.present()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
