@@ -5,7 +5,8 @@
 - [x] Search working files, group hits, navigate read-only citations and manage local folders.
 - [x] Add background controls, shortcut adapters, optional offline meaning search and bilingual evaluation.
 - [x] Measure a 100,000-passage collection, package Linux x86-64 and add cross-platform CI.
-- [ ] Confirm the macOS arm64 package, global registrations, focus and accessibility on actual desktops. See [handoff](PROGRESS.md).
+- [x] Build and smoke-test macOS arm64 and exercise X11 shortcuts under Xvfb.
+- [ ] Retain the macOS package and confirm global registrations, focus and accessibility on actual desktops. See [handoff](PROGRESS.md).
 - [ ] Profile very large reader inputs and evaluate a larger independent relevance set.
 
 ## Next milestone · Local Git history

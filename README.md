@@ -7,7 +7,7 @@ Search scientific documents, source code and notebooks on your computer. Every r
 ## Start here
 
 - **Linux x86-64** — Extract the archive into a permanent location. Double-click the `cactusmemory` executable. To add the desktop entry and a link in `~/.local/bin`, run `sh install.sh` from the extracted directory. The bundled runtime still needs desktop libraries such as OpenGL, xkbcommon and XCB.
-- **macOS 14+ on Apple silicon** — The build target is CactusMemory.app. There is no Developer ID signature or notarization. See [verification status](PROGRESS.md) before using a build.
+- **macOS 14+ on Apple silicon** — The macOS 15 CI runner built and smoke-tested CactusMemory.app. GitHub could not store the archive because Actions storage was full. There is no Developer ID signature or notarization. See [verification status](PROGRESS.md) before using a build.
 - **From source** — Install uv and run `uv run --locked cactusmemory` in this checkout. Python 3.12 and dependencies are managed by uv.
 
 Choose **Try sample library** for an isolated demonstration or **Choose folders** for your documents. In Settings, use **My library** to leave the sample. Indexing reads selected working files and stores text in a private local SQLite index. The index is unencrypted. Select only folders you want searchable. Add comma-separated Git-style exclusions such as `private/, *.draft.md` and refresh after changing a mounted volume. Forgetting a folder and clearing the index leave the originals untouched. Clearing pauses indexing until Resume.
@@ -22,4 +22,4 @@ Enable **Search by meaning** and confirm a one-time 488 MB download, or install 
 
 ## Development and verification
 
-Run `uv sync --locked`, then `QT_QPA_PLATFORM=offscreen uv run pytest -q`. Set `CACTUS_TEST_MODEL` to the model folder to include the real inference test. Build on the destination OS with `uv run python scripts/build.py`. Packages and a smoke-test PDF appear in `dist/`. See [measurements and checks](docs/verification.md), [screenshots](docs/screens), [roadmap](ROADMAP.md) and [handoff](PROGRESS.md).
+Run `uv sync --locked`, then `QT_QPA_PLATFORM=offscreen uv run pytest -q`. Set `CACTUS_TEST_MODEL` to the model folder to include the real inference test. Build on the destination OS with `uv run python scripts/build.py`. Packages and a smoke-test PDF appear in `dist/`. Pull requests run the platform checks. Manual Desktop packages runs also request artifact upload. See [measurements and checks](docs/verification.md), [screenshots](docs/screens), [roadmap](ROADMAP.md) and [handoff](PROGRESS.md).

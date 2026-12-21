@@ -12,9 +12,15 @@ Branch `dev/desktop-search` targets `main`. GitHub was empty. The initial README
 
 Debian 13 x86-64 with offscreen Qt. All 15 tests passed with real E5. Ruff checks passed. The extracted Linux archive started in a clean temporary profile with an empty tool search path, indexed fixtures, displayed a hit, rendered a PDF and loaded E5. The Quit button stopped the engine in a separate Qt check. The 100,000-passage benchmark met both warm latency targets.
 
+## GitHub-hosted checks
+
+[PR #1](https://github.com/StochasticCactus/CactusMemory/pull/1) targets main. On [run 50709656069](https://github.com/StochasticCactus/CactusMemory/actions/runs/50709656069), Ubuntu 24.04 x86-64 and macOS 15 arm64 each passed 15 tests, a PyInstaller build and packaged PDF and E5 smoke checks. X11 activation, reassignment, conflict and release passed under Xvfb. Both jobs failed only at artifact retention because Actions storage was full. A private draft release request was denied (HTTP 403). No release was created. The temporary candidate workflow has been removed.
+
+The PR workflow still builds and smoke-tests both platforms. To retain a fresh macOS ZIP once Actions storage is available, use the Desktop packages manual dispatch on the default branch after merge. The macOS app has no Developer ID signature or notarization.
+
 ## Remaining checks and limits
 
-- Check GitHub Actions on the PR. This Linux workspace cannot build a macOS app or run a native desktop session. The macOS build has no Developer ID signing or notarization. The shortcut conflict and denial tests used simulated adapters. Xvfb was blocked by the workspace socket restriction.
+- Offscreen Qt and virtual X11 do not verify Carbon activation, Wayland portal behavior, physical multi-monitor setups or real input-source conflicts. The portal denial test used a simulated adapter.
 - Run the desktop checklist in docs/verification.md on macOS, X11 and Wayland before promoting the release. Verify non-US keyboard layouts, OS shortcut conflicts, focus restoration, high scaling and power transitions. The app leaves the shortcut blank because it cannot establish an unused default across desktops without registration.
 - Folder exclusions use nested .gitignore files within selected roots. Global Git excludes are not imported. Current caps include 64 MiB notebook JSON, 32-line or 1,250-character passage chunks, 300 lexical and 100 semantic candidates, and 50 displayed files. Cross-chunk phrases can be missed. The text reader shows up to 200 surrounding lines on each side. File opening and large notebook parsing in the reader may need additional latency work.
 - Next runnable check is `uv sync --locked && QT_QPA_PLATFORM=offscreen uv run pytest -q`. Set CACTUS_TEST_MODEL to a local verified model folder to include the real-model test. Keep Git history separate until release one is verified.

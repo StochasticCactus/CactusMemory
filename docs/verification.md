@@ -46,6 +46,10 @@ Run `QT_QPA_PLATFORM=offscreen uv run python scripts/resources.py`. The Qt proce
 
 Each hidden interval lasted ten seconds after a one-second settle. Neither triggered a reconciliation. This does not measure all-night idle or idle with a loaded model. A 30-second timer checks for wake and two-minute model inactivity. Active collections have a 30-minute reconciliation fallback for missed file events.
 
+## Platform evidence
+
+[GitHub Actions run 50709656069](https://github.com/StochasticCactus/CactusMemory/actions/runs/50709656069) built and smoke-tested Linux x86-64 and macOS arm64 packages from commit 6502ede. The Ubuntu Xvfb check also passed. The overall jobs failed on the final artifact upload due to the Actions storage quota. PR validation and manual artifact retention are now separate. Neither package ships weights. PyInstaller used its default local macOS signing behavior without a Developer ID or notarization.
+
 ## Reproduce the desktop checks
 
 - Run `QT_QPA_PLATFORM=offscreen uv run python scripts/qa.py` in a disposable checkout to regenerate the six captures. They show a clean profile, real sample search and a read-only cell at widths 490 and 732. They contain synthetic temporary paths. Inspect window anchoring, clipping and focus at both widths.
