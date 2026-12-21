@@ -37,6 +37,7 @@ jobs:
       - if: runner.os == 'macOS'
         run: ditto -c -k --keepParent dist/CactusMemory.app dist/CactusMemory-macOS-arm64.zip
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: CactusMemory-${{ runner.os }}-${{ runner.arch }}
           path: |
