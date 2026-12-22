@@ -53,16 +53,46 @@ class Instance(QObject):
         return False
 
 
-def smoke(window, pdf, model):
+def smoke_download(engine):
+    """Explicit opt-in network check in a disposable packaged test profile."""
+    from PySide6.QtCore import QEventLoop, QTimer
+
+    loop = QEventLoop()
+    seen = []
+
+    def observe():
+        state = engine.install_progress
+        if engine.installing_or_queued:
+            if state.received and (not seen or state.percentage >= seen[-1] + 20):
+                print(state.summary, flush=True)
+                seen.append(state.percentage)
+        else:
+            loop.quit()
+
+    engine.install_changed.connect(observe)
+    timeout = QTimer(singleShot=True, interval=300_000)
+    timeout.timeout.connect(engine.cancel_install)
+    timeout.start()
+    engine.install()
+    loop.exec()
+    engine.install_changed.disconnect(observe)
+    if not engine.config["meaning"] or len(seen) < 2:
+        raise RuntimeError(engine.install_progress.message)
+    return engine.model.folder
+
+
+def smoke(window, pdf, model, download=False):
     # Exercise extraction, the frozen SQLite build and the real results view.
     import shutil
 
     from PySide6.QtPdf import QPdfDocument
 
     from . import store
-    from .meaning import Model
+    from .meaning import Model, tls_context
     from .search import search
 
+    # Exercise SSL initialization inside the frozen runtime even offline.
+    tls_context()
     root = window.e.base / "fixture"
     root.mkdir()
     shutil.copyfile(pdf, root / "smoke.pdf")
@@ -75,7 +105,9 @@ def smoke(window, pdf, model):
             or con.execute("SELECT COUNT(*) FROM files WHERE issue!=''").fetchone()[0]
         ):
             raise RuntimeError("Packaged indexing failed")
-    window.e.save(roots=[str(root)])
+    if download:
+        model = smoke_download(window.e)
+    window.e.save(roots=[str(root)], paused=download)
     window.present()
     window.field.setText("validation")
     window.populate(window.e.generation, hits)
@@ -103,14 +135,26 @@ def main():
     parser.add_argument("--show", action="store_true")
     parser.add_argument("--smoke", metavar="PDF")
     parser.add_argument("--model", metavar="FOLDER")
+    parser.add_argument(
+        "--smoke-download",
+        action="store_true",
+        help="Download and verify E5 in the temporary smoke-test profile",
+    )
     args = parser.parse_args()
+    if args.smoke_download and (not args.smoke or args.model):
+        parser.error("Use --smoke-download with --smoke PDF and without --model")
     app = QApplication([sys.argv[0]])
     app.setApplicationName("CactusMemory")
     app.setDesktopFileName("org.cactusmemory.CactusMemory")
     app.setQuitOnLastWindowClosed(False)
     if args.smoke:
         with tempfile.TemporaryDirectory() as folder:
-            smoke(Window(Engine(Path(folder).resolve())), args.smoke, args.model)
+            smoke(
+                Window(Engine(Path(folder).resolve())),
+                args.smoke,
+                args.model,
+                args.smoke_download,
+            )
         return 0
     base = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))
     base.mkdir(parents=True, exist_ok=True, mode=0o700)

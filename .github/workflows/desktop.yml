@@ -34,6 +34,15 @@ jobs:
       - if: runner.os == 'Linux'
         run: xvfb-run -a env QT_QPA_PLATFORM=xcb uv run --locked python scripts/check_x11.py
       - run: uv run --locked python scripts/build.py
+      - name: Test packaged download with Fedora's system certificates
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          docker run --rm -v "$PWD/dist:/packages:ro" -e QT_QPA_PLATFORM=offscreen fedora:latest bash -eu -c '
+            cat /etc/fedora-release
+            dnf -qy install ca-certificates libglvnd-glx libglvnd-egl libxkbcommon-x11 fontconfig dejavu-sans-fonts libXrender libXi libxcb xcb-util-cursor libXext libgomp dbus-libs
+            /packages/cactusmemory/cactusmemory --smoke /packages/smoke.pdf --smoke-download
+          '
       - if: runner.os == 'macOS'
         run: ditto -c -k --keepParent dist/CactusMemory.app dist/CactusMemory-macOS-arm64.zip
       - uses: actions/upload-artifact@v4
