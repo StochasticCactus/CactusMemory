@@ -1,6 +1,12 @@
-# Handoff · 20 December 2026
+# Handoff · 22 December 2026
 
-Branch `dev/desktop-search` targets `main`. GitHub was empty. The initial README is the only baseline change. The checkout and subsequent publication used the GitHub connector with Git blob and tree hash verification.
+PR #1 was merged. The 0.1.1 fix on `fix/meaning-download-progress` starts from main at ecbb075.
+
+## 0.1.1 · Search by meaning installation
+
+A Linux build could fail in SSL context creation before contacting Hugging Face. The build interpreter required a certificate rejection list next to ssl.py that PyInstaller did not automatically include. Packaging now includes that file when required. The default package smoke test constructs the verified TLS context offline. An explicit `--smoke dist/smoke.pdf --smoke-download` test uses a temporary profile and verifies real download progress, both hashes and inference. The Linux CI job also runs it in a Fedora container.
+
+Settings pins progress and Cancel below the scrolling area, restores current progress when reopened, and offers failure messages and a retry action. On Debian x86-64, 20 tests passed including real inference, with simulated transfers for connection delay, cancellation and retry. Reproduce with `CACTUS_TEST_MODEL=/path/to/e5 QT_QPA_PLATFORM=offscreen uv run --locked pytest -q`.
 
 ## Implemented
 
