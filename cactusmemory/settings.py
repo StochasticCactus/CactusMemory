@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QMessageBox,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -88,7 +89,7 @@ class Settings(QDialog):
         button(h, "Refresh", e.refresh)
         button(h, "Clear index", self.clear)
         self.status = label(win.note)
-        e.status.connect(self.status.setText)
+        e.status.connect(self.index_status)
         self.issues = label("")
         label(
             "Global shortcut · Choose a modifier and a letter, digit or space. Avoid input source and accessibility shortcuts."
@@ -112,16 +113,27 @@ class Settings(QDialog):
         )
         h = row()
         self.local = button(h, "Install from folder", self.local_model)
-        self.cancel = button(h, "Cancel install", lambda: e.cancel.set())
         self.delete = button(h, "Remove model", e.remove_model)
         v.addStretch()
+        # Keep download status and cancellation outside the scrolling preferences.
+        self.install_note = QLabel()
+        self.install_note.setWordWrap(True)
+        self.install_note.setTextFormat(Qt.PlainText)
+        outer.addWidget(self.install_note)
+        self.bar = QProgressBar()
+        self.bar.setAccessibleName("Search by meaning installation")
+        self.bar.setTextVisible(False)
+        self.bar.setFixedHeight(10)
+        outer.addWidget(self.bar)
         footer = QHBoxLayout()
         outer.addLayout(footer)
         button(footer, "Quit CactusMemory", QApplication.quit)
         footer.addStretch()
+        self.cancel = button(footer, "Cancel install", e.cancel_install)
+        self.retry = button(footer, "Retry download", lambda: e.install())
         button(footer, "Done", self.accept)
         e.changed.connect(self.update_state)
-        e.status.connect(self.sync_model)
+        e.install_changed.connect(self.sync_model)
         self.update_state()
 
     def register(self):
@@ -138,12 +150,30 @@ class Settings(QDialog):
         patterns = [s.strip() for s in self.patterns.text().split(",") if s.strip()]
         self.e.apply(patterns=patterns)
 
-    def sync_model(self, *args):
-        self.meaning.setChecked(self.e.config["meaning"])
-        self.cancel.setVisible(self.e.installing)
-        self.delete.setVisible(self.e.model.folder.exists())
-        self.local.setEnabled(not self.e.installing)
-        self.meaning.setEnabled(not self.e.installing)
+    def index_status(self, note):
+        self.status.setText("" if self.e.installing_or_queued else note)
+
+    def sync_model(self):
+        e = self.e
+        active = e.installing_or_queued
+        progress = e.install_progress
+        self.install_note.setText(progress.summary)
+        self.install_note.setVisible(bool(progress.message))
+        self.bar.setVisible(active)
+        if active:
+            self.status.clear()
+            if progress.received:
+                self.bar.setRange(0, 100)
+                self.bar.setValue(progress.percentage)
+            else:
+                self.bar.setRange(0, 0)
+        self.meaning.setChecked(e.config["meaning"])
+        self.cancel.setVisible(active)
+        self.cancel.setEnabled(not (e.installing and e.cancel.is_set()))
+        self.retry.setVisible(e.install_failed and e.install_source is None)
+        self.delete.setVisible(e.model.folder.exists() and not active)
+        self.local.setEnabled(not active)
+        self.meaning.setEnabled(not active)
 
     def update_state(self):
         cfg = self.e.config

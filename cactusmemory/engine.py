@@ -10,7 +10,7 @@ from contextlib import closing
 from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer, Signal
 
 from . import store
-from .meaning import Model, install
+from .meaning import InstallProgress, Model, install, install_error
 from .search import search
 
 
@@ -56,6 +56,8 @@ class Engine(QObject):
     changed = Signal()
     updated = Signal()
     scanned = Signal(object, object)
+    transfer = Signal(object)
+    install_changed = Signal()
 
     def __init__(self, base):
         super().__init__()
@@ -76,6 +78,11 @@ class Engine(QObject):
             self.config.update(json.loads(self.settings.read_text()))
         self.model = Model(base / "e5")
         self.problems = []
+        self.install_progress = InstallProgress("")
+        self.install_source = None
+        self.install_queued = False
+        self.install_failed = False
+        self.transfer.connect(self._progress)
         self.visible = self.busy = self.pending = self.installing = self.closed = False
         self.cancel = threading.Event()
         self.writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="index")
@@ -190,15 +197,25 @@ class Engine(QObject):
         self.busy = True
         self.cancel = threading.Event()
         stop = self.cancel.is_set
+        is_install = self.installing
         self.status.emit(message)
 
         def run():
             try:
                 result = task(stop)
-                self.finished.emit(None if stop() else result)
+                # A completed rename is authoritative even if Cancel was
+                # pressed while its completion event was in flight.
+                self.finished.emit(result if is_install or not stop() else None)
             except store.Cancelled:
                 self.finished.emit(None)
-            except Exception:
+            except Exception as exc:
+                if is_install:
+                    self.finished.emit(
+                        None
+                        if stop()
+                        else install_error(exc, local=self.install_source is not None)
+                    )
+                    return
                 self.finished.emit(
                     (
                         set(),
@@ -228,7 +245,13 @@ class Engine(QObject):
             if result is True:
                 self.save(meaning=True)
                 self.pending = True
-                result = None
+                message = "Search by meaning · Model verified and installed."
+            else:
+                self.install_failed = bool(result)
+                message = result or "Model installation cancelled."
+            self.install_progress = InstallProgress(message)
+            self.install_changed.emit()
+            result = None
         if result is not None:
             watched, self.problems = result
             self.observe(lambda: False, watched)
@@ -242,6 +265,8 @@ class Engine(QObject):
         if action := getattr(self, "maintenance", None):
             self.maintenance = None
             action()
+        elif self.install_queued:
+            self._begin_install()
         elif self.pending:
             self.pending = False
             self.refresh()
@@ -273,19 +298,62 @@ class Engine(QObject):
 
         self.when_idle(begin)
 
+    @property
+    def installing_or_queued(self):
+        return self.installing or self.install_queued
+
+    def _progress(self, progress):
+        if self.installing and not self.cancel.is_set():
+            self.install_progress = progress
+            self.install_changed.emit()
+            self.status.emit(progress.summary)
+
     def install(self, source=None):
+        if self.installing_or_queued:
+            return
+        self.install_failed = False
+        self.install_source = source
+        if self.busy:
+            self.install_queued = True
+            self.install_progress = InstallProgress(
+                "Waiting for the current task to stop…"
+            )
+            self.install_changed.emit()
+            self.cancel.set()
+            self.pending = True
+        else:
+            self._begin_install()
+
+    def _begin_install(self):
+        self.install_queued = False
+        self.installing = True
+        source = self.install_source
+
         def run(stop):
-            install(self.model.folder, source, stop, self.status.emit)
+            install(self.model.folder, source, stop, self.transfer.emit)
             self.model.release()
             return True
 
-        def begin():
-            self.installing = True
-            self.start(run, "Verifying model files…")
+        message = "Opening model files…" if source else "Connecting to Hugging Face…"
+        self.install_progress = InstallProgress(message)
+        self.start(run, message)
+        self.install_changed.emit()
 
-        self.when_idle(begin)
+    def cancel_install(self):
+        if self.install_queued:
+            self.install_queued = False
+            self.install_progress = InstallProgress("Model installation cancelled.")
+        elif self.installing:
+            self.cancel.set()
+            self.install_progress = InstallProgress(
+                "Cancelling… Waiting for the current network operation to finish."
+            )
+            self.status.emit(self.install_progress.message)
+        self.install_changed.emit()
 
     def remove_model(self):
+        self.install_progress = InstallProgress("")
+        self.install_failed = False
         self.save(meaning=False)
         self.invalidate()
 
