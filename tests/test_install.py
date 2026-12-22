@@ -134,9 +134,11 @@ def test_fedora_ca_path(monkeypatch):
 
     seen = []
     context = SimpleNamespace(
-        load_verify_locations=lambda **kw: seen.append(kw["cafile"])
+        cert_store_stats=lambda: {"x509_ca": 20},
+        load_verify_locations=lambda **kw: seen.append(kw["cafile"]),
     )
     monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    monkeypatch.delenv("SSL_CERT_DIR", raising=False)
     monkeypatch.setattr(ssl, "create_default_context", lambda: context)
     monkeypatch.setattr(
         ssl, "get_default_verify_paths", lambda: SimpleNamespace(cafile=None)
@@ -146,7 +148,14 @@ def test_fedora_ca_path(monkeypatch):
         meaning.urllib.request, "urlopen", lambda url, **kw: kw["context"]
     )
     assert meaning._download("tokenizer.json") is context
-    assert seen == ["/etc/pki/tls/certs/ca-bundle.crt"]
+    assert seen == ["/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"]
+    monkeypatch.setattr(meaning.Path, "is_file", lambda self: False)
+    context.cert_store_stats = lambda: {"x509_ca": 0}
+    meaning.tls_context()
+    assert seen[-1] == meaning.certifi.where()
+    monkeypatch.setenv("SSL_CERT_FILE", "custom.pem")
+    meaning.tls_context()
+    assert len(seen) == 2
     assert "certificates" in meaning.install_error(
         URLError(ssl.SSLCertVerificationError())
     )

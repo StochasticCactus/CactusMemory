@@ -15,6 +15,8 @@ from http.client import IncompleteRead
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
+import certifi
+
 from .store import Cancelled, symbol_context
 
 REV = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
@@ -53,7 +55,12 @@ def install_error(exc, local=False):
         return f"Hugging Face returned HTTP {exc.code}. Retry later or install from a folder."
     cause = exc.reason if isinstance(exc, URLError) else exc
     if isinstance(cause, ssl.SSLError):
-        return "Could not verify the secure connection. Check the system clock and trusted certificates."
+        reason = (
+            getattr(cause, "verify_message", None)
+            or getattr(cause, "reason", None)
+            or "TLS error"
+        )
+        return f"Secure connection failed ({reason}). Check the system clock and trusted certificates."
     if isinstance(cause, TimeoutError):
         return "Download timed out. Check your connection and retry."
     if isinstance(cause, (ConnectionError, IncompleteRead)) or isinstance(
@@ -76,13 +83,19 @@ def install_error(exc, local=False):
 def tls_context():
     # A bundled OpenSSL may use a different default CA path from the host.
     context = ssl.create_default_context()
-    fedora = Path("/etc/pki/tls/certs/ca-bundle.crt")
-    if (
-        not ssl.get_default_verify_paths().cafile
-        and not os.getenv("SSL_CERT_FILE")
-        and fedora.is_file()
-    ):
-        context.load_verify_locations(cafile=str(fedora))
+    if not (os.getenv("SSL_CERT_FILE") or os.getenv("SSL_CERT_DIR")):
+        for path in (
+            "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+            "/etc/pki/tls/certs/ca-bundle.crt",
+            "/etc/ssl/certs/ca-certificates.crt",
+        ):
+            if Path(path).is_file():
+                context.load_verify_locations(cafile=path)
+                break
+        # A frozen runtime may point to an empty trust store. Retain system
+        # and explicitly configured roots, and never disable TLS validation.
+        if context.cert_store_stats()["x509_ca"] == 0:
+            context.load_verify_locations(cafile=certifi.where())
     return context
 
 

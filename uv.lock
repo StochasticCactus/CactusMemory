@@ -37,6 +37,7 @@ name = "cactusmemory"
 version = "0.1.1"
 source = { editable = "." }
 dependencies = [
+    { name = "certifi" },
     { name = "dbus-next", marker = "sys_platform == 'linux'" },
     { name = "numpy" },
     { name = "onnxruntime" },
@@ -59,6 +60,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "certifi" },
     { name = "dbus-next", marker = "sys_platform == 'linux'", specifier = ">=0.2.3" },
     { name = "numpy", specifier = ">=2,<3" },
     { name = "onnxruntime", specifier = ">=1.21,<1.25" },
