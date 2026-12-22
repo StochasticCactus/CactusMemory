@@ -348,7 +348,9 @@ class Window(QWidget):
                 text, Qt.ElideRight, max(100, self.width() - 80)
             )
         )
-        self.message.setVisible(bool(text) and not first)
+        self.message.setVisible(
+            bool(text) and (not first or self.e.installing_or_queued)
+        )
         self.list.setVisible(q and n > 0)
         self.footer.setVisible(q)
         mode = "In background" if cfg["background"] else "While open"

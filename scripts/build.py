@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import ssl
 import subprocess
 import sys
 from pathlib import Path
@@ -45,6 +46,12 @@ args = [
     "--exclude-module",
     "torch",
 ]
+# Some Python builds load a mandatory certificate rejection list relative to
+# ssl.py. PyInstaller follows imports but cannot infer this data dependency.
+rejection_list = Path(ssl.__file__).with_name("codex-rejected-cas.pem")
+if rejection_list.is_file():
+    args += ["--add-data", f"{rejection_list}{os.pathsep}."]
+
 if mac:
     args += ["--osx-bundle-identifier", "org.cactusmemory.CactusMemory"]
 else:

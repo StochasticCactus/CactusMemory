@@ -16,9 +16,15 @@ Search for `entropy`, `termodinamica`, `integrate_simpson` or `C++`. Use double 
 
 Settings controls indexing while hidden, pause, refresh, global shortcut registration and Quit. Launch again or assign `cactusmemory --show` to a desktop shortcut. The OS may restrict window activation. No login item is installed.
 
+## Updating on Fedora or another Linux desktop
+
+Use **Settings → Quit CactusMemory** first. Escape hides the app and can leave the previous version running. Extract the whole new archive into a fresh folder, then open the executable inside it. If you use the desktop launcher, run `sh install.sh` from the new folder to repoint it. Your selected folders, index and verified model are stored separately from the application.
+
 ## Optional meaning search
 
 Enable **Search by meaning** and confirm a one-time 488 MB download, or install a folder containing `tokenizer.json` and `onnx/model.onnx` from [multilingual-e5-small, MIT](https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3). Both files are checked against pinned SHA-256 digests. Queries, files and vectors stay local. The CPU model loads on demand. Turn the toggle off for keyword search or remove the model and cached vectors in Settings.
+
+After confirmation, look at the bottom of Settings. The bar shows the connection state, total megabytes and percentage across both files. You can cancel or close Settings and return to see the same transfer. After verification the checkbox turns on and indexing can begin. If the download fails, the message stays visible with **Retry download**. Network cancellation may wait for a pending read to finish.
 
 ## Development and verification
 
