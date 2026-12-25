@@ -250,7 +250,7 @@ def test_quoted_boundaries(tmp_path):
     root = tmp_path / "root"
     root.mkdir()
     (root / "sample.txt").write_text(
-        "first\nsecond\n" + "x\n" * 29 + "free energy\n    barrier\n"
+        "first\nsecond\n" + "x\n" * 29 + "Free Energy  \n    barrier\n"
     )
     (root / "long.txt").write_text("x" * 1247 + "splitword here")
     (root / "other.txt").write_text("between files")
@@ -266,6 +266,7 @@ def test_quoted_boundaries(tmp_path):
         assert search(con, '"first second"')
         hit = search(con, '"free   energy barrier"')[0]
         assert hit.passage.start <= 32 and hit.passage.end == 33
+        assert "Free Energy" in hit.passage.body
         assert search(con, '"splitword here"')
         assert not search(con, '"left right"')
         assert not search(con, '"barrier between"')

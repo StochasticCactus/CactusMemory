@@ -31,7 +31,7 @@ def paths(con, q, stop, limit):
     for (path,) in con.execute("SELECT path FROM files"):
         if stop():
             raise Cancelled
-        value = fold(path)
+        value = path.lower() if path.isascii() else fold(path)
         name = value.rsplit("/", 1)[-1]
         if value == q or name == q:
             rank = 0
@@ -54,6 +54,7 @@ def phrases(con, q, stop):
     """Stream adjacent chunks, retaining just enough context for a split phrase."""
     q = " ".join(q.split())
     previous = None
+    last_end = 0
     tail = ""
     spans = []
     matches = {}
@@ -67,25 +68,26 @@ def phrases(con, q, stop):
         group = path, page, cell
         if previous != group:
             tail, spans = "", []
-        elif last_end != start:
-            tail += " "
+        elif last_end != start or body[:1].isspace():
+            if not tail.endswith(" "):
+                tail += " "
         previous, last_end = group, end
         text = tail + " ".join(body.split())
-        spans.append((len(tail), key, start))
+        spans.append((len(tail), key))
         pos = text.find(q)
         if pos >= 0:
-            _, first, line = next(span for span in reversed(spans) if span[0] <= pos)
-            matches[first] = (line, end, text) if first != key else None
+            _, first = next(span for span in reversed(spans) if span[0] <= pos)
+            matches[first] = (key, end) if first != key else None
             if len(matches) >= 300:
                 break
         # Preserve whitespace at an artificial split inside a single long line.
-        if body and body[-1].isspace():
+        if body and body[-1].isspace() and not text.endswith(" "):
             text += " "
         cut = max(0, len(text) - len(q) + 1)
         tail = text[cut:]
         while len(spans) > 1 and spans[1][0] <= cut:
             spans.pop(0)
-        spans = [(offset - cut, k, line) for offset, k, line in spans]
+        spans = [(offset - cut, k) for offset, k in spans]
     return matches
 
 
@@ -163,8 +165,21 @@ def search(con, query, model=None, stop=lambda: False, limit=50):
                 continue
             passage = Passage(*row[2:])
             if span := spans.get(key):
-                start, end, body = span
-                passage = replace(passage, start=start, end=end, body=body)
+                last, end = span
+                chunks = con.execute(
+                    """SELECT start,end,body FROM passages
+                    WHERE path=? AND id BETWEEN ? AND ? ORDER BY id""",
+                    (row[0], key, last),
+                )
+                # Preserve original case and accents in the displayed excerpt.
+                pieces = []
+                previous_end = 0
+                for a, b, body in chunks:
+                    if pieces and a != previous_end:
+                        pieces.append("\n")
+                    pieces.append(body)
+                    previous_end = b
+                passage = replace(passage, end=end, body="".join(pieces))
             match = "Keyword" if key in keywords else "Meaning"
             if key in files:
                 match = "Path"
