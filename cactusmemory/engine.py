@@ -73,6 +73,7 @@ class Engine(QObject):
             sample=False,
             background=False,
             paused=False,
+            pending_clear=[],
             patterns=[],
             meaning=False,
             shortcut="",
@@ -180,6 +181,7 @@ class Engine(QObject):
         self.restrict()
         patterns = self.config["patterns"]
         roots = self.config["roots"]
+        pending_clear = self.config["pending_clear"]
 
         def run(stop):
             for name, selected in [
@@ -187,7 +189,10 @@ class Engine(QObject):
                 ("sample.db", [str(self.base / "examples")]),
             ]:
                 with closing(store.connect(self.base / name)) as con:
-                    store.prune(con, selected, patterns)
+                    if name in pending_clear:
+                        store.forget(con)
+                    else:
+                        store.prune(con, selected, patterns)
             return set(), []
 
         self.when_idle(
@@ -286,7 +291,7 @@ class Engine(QObject):
             if result is None or result[1]:
                 self.policy_failed = True
             if not self.restricting and not self.policy_failed:
-                self.save(prune_pending=False)
+                self.save(prune_pending=False, pending_clear=[])
         if self.installing:
             self.installing = False
             if result is True:
@@ -302,11 +307,13 @@ class Engine(QObject):
         if result is not None:
             watched, self.problems = result
             self.observe(lambda: False, watched)
-        self.status.emit(
-            "Indexing paused"
-            if self.config["paused"]
-            else (f"{len(self.problems)} issues · Settings" if self.problems else "")
-        )
+        if self.policy_failed:
+            self.status.emit("Cleanup failed · Check disk access and restart")
+        elif self.config["paused"]:
+            self.status.emit("Indexing paused")
+        else:
+            message = f"{len(self.problems)} issues · Settings" if self.problems else ""
+            self.status.emit(message)
         self.changed.emit()
         self.updated.emit()
         if self.maintenance:
@@ -335,7 +342,11 @@ class Engine(QObject):
                 roots=[p for p in self.config["roots"] if p != root], prune_pending=True
             )
         else:
-            self.save(paused=True)
+            self.save(
+                paused=True,
+                pending_clear=[*self.config["pending_clear"], db.name],
+                prune_pending=True,
+            )
 
         def run(stop):
             with closing(store.connect(db)) as con:

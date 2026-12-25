@@ -222,3 +222,31 @@ def test_reader_can_close_while_loading(desktop, qtbot, monkeypatch):
     qtbot.waitUntil(lambda: hasattr(w.dialog, "view"))
     assert "integrate_simpson" in w.dialog.view.toPlainText()
     w.dialog.reject()
+
+
+def test_failed_clear_blocks_search_and_retries_on_restart(desktop, qtbot, monkeypatch):
+    w, _ = desktop
+    e = w.e
+    w.field.setText("entropy")
+    qtbot.waitUntil(lambda: w.list.count() > 0)
+
+    def fail(*args):
+        raise OSError("simulated disk error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "forget", fail)
+        e.clear()
+        qtbot.waitUntil(lambda: not e.busy)
+        assert e.policy_failed
+        e.find("entropy")
+        assert not w.list.count()
+        assert e.config["pending_clear"] == ["library.db"]
+    w.close()
+    other = Engine(e.base)
+    try:
+        qtbot.waitUntil(lambda: not other.busy)
+        assert other.config["paused"] and not other.config["pending_clear"]
+        with store.connect(other.db) as con:
+            assert not search(con, "entropy")
+    finally:
+        other.shutdown()
