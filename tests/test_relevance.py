@@ -82,6 +82,7 @@ def test_real_model(tmp_path, monkeypatch):
             assert ranks[3] == 1
             if engine:
                 assert all(ranks[:2])
+                assert sum(bool(rank) for rank in ranks) >= 10
         assert not search(con, '"area under a curve"', model)
         assert model.warmup > 0
 
@@ -99,7 +100,7 @@ def test_bad_model(tmp_path):
 
 
 def report_scores(con, model):
-    """Compare held-out unrelated topics with the labeled development queries."""
+    """Calibrate on unrelated topics alongside labeled development queries."""
     import numpy as np
 
     rows = con.execute(
@@ -119,6 +120,8 @@ def report_scores(con, model):
     for q, label in LABELS + [(q, None) for q in negatives]:
         scores = vectors @ model.encode([q], query=True)[0]
         target = max((s for s, name in zip(scores, names) if name == label), default=0)
+        if label is None:
+            assert not search(con, q, model)
         print(
             q,
             "target/top/median",

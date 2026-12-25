@@ -40,6 +40,7 @@ def test_return_state(desktop, qtbot):
     scroll = w.list.verticalScrollBar().value()
     assert scroll > 0
     qtbot.keyClick(w.field, Qt.Key_Return)
+    qtbot.waitUntil(lambda: hasattr(w.dialog, "view"))
     assert w.dialog.view.isReadOnly()
     qtbot.keyClick(w.dialog, Qt.Key_Escape)
     assert w.list.currentRow() == 9 and w.field.text() == "entropy"
@@ -60,11 +61,13 @@ def test_pdf_and_stale(desktop, qtbot):
     w.field.setText('"' + QUOTE + '"')
     qtbot.waitUntil(lambda: w.list.count() == 1)
     w.open_hit()
+    qtbot.waitUntil(lambda: hasattr(w.dialog, "view"))
     assert w.dialog.view.pageNavigator().currentPage() == 2
     assert not w.dialog.doc.render(2, w.size()).isNull()
     w.dialog.reject()
     (root / "book.pdf").write_bytes(b"modified")
     w.open_hit()
+    qtbot.waitUntil(lambda: not w.dialog.reveal.isEnabled())
     assert not hasattr(w.dialog, "view")
     w.dialog.reject()
 
@@ -164,6 +167,58 @@ def test_isolated_sample_and_missing_model(desktop, qtbot):
     w.field.setText("star_flux")
     qtbot.waitUntil(lambda: w.list.count() == 1)
     w.open_hit()
+    qtbot.waitUntil(lambda: hasattr(w.dialog, "view"))
     assert "star_flux" in w.dialog.view.toPlainText()
     assert "hiddenoutput" not in w.dialog.view.toPlainText()
+    w.dialog.reject()
+
+
+def test_exclusions_while_paused_and_offline(desktop, qtbot):
+    w, root = desktop
+    e = w.e
+    e.apply(paused=True)
+    w.field.setText("integrate_simpson")
+    qtbot.waitUntil(lambda: w.list.count() == 1)
+    root.rename(root.with_name("offline"))
+    e.apply(patterns=["impl.py"])
+    assert not w.list.count()
+    e.find("integrate_simpson")
+    assert not w.list.count()
+    qtbot.waitUntil(lambda: not e.busy and not w.pending)
+    assert not e.policy_failed and not w.list.count()
+    with store.connect(e.db) as con:
+        assert not search(con, "impl.py")
+        assert search(con, "entropy")
+    assert e.config["paused"]
+
+
+def test_reader_can_close_while_loading(desktop, qtbot, monkeypatch):
+    from threading import Event
+
+    from cactusmemory import reader
+
+    w, _ = desktop
+    started, release = Event(), Event()
+    original = reader.context
+
+    def slow(hit, stop):
+        started.set()
+        release.wait(5)
+        return original(hit, stop)
+
+    monkeypatch.setattr(reader, "context", slow)
+    w.field.setText("integrate_simpson")
+    qtbot.waitUntil(lambda: w.list.count() == 1)
+    w.open_hit()
+    try:
+        qtbot.waitUntil(started.is_set)
+        token = w.dialog.cancelled
+        assert w.dialog.note.isVisible()
+        w.dialog.reject()
+        assert token.is_set() and w.dialog is None
+        w.open_hit()
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: hasattr(w.dialog, "view"))
+    assert "integrate_simpson" in w.dialog.view.toPlainText()
     w.dialog.reject()

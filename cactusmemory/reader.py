@@ -1,5 +1,6 @@
 import subprocess
 import sys
+from threading import Event
 
 from PySide6.QtCore import QPointF, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QFontDatabase, QTextCursor
@@ -26,22 +27,62 @@ def reveal(path):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
 
 
-def context(hit):
+def context(hit, stop):
     p = hit.passage
-    if p.cell:
-        for i, ident, kind, body in notebook(hit.path):
-            if i == p.cell and ident == p.cell_id:
-                return body.splitlines(), 1
-        raise ValueError("Cell unavailable")
     first = max(1, p.start - 200)
-    lines = []
-    with hit.path.open(encoding="utf-8-sig") as f:
-        for i, line in enumerate(f, 1):
+
+    def excerpt(lines):
+        result = []
+        for i, line in enumerate(lines, 1):
+            if stop():
+                return None
             if i > p.end + 200:
                 break
             if i >= first:
-                lines.append(line.rstrip("\n"))
-    return lines, first
+                line = line.rstrip("\n")
+                if len(line) > 2000:
+                    # Bound Qt layout work even for a single minified line.
+                    pos = line.find(p.body) if i == p.start else 0
+                    left = max(0, pos - 200)
+                    line = ("…" if left else "") + line[left : left + 2000] + "…"
+                result.append(f"{i:4}  {line}")
+        return "\n".join(result), first
+
+    if p.cell:
+        for i, ident, kind, body in notebook(hit.path):
+            if stop():
+                return None
+            if i == p.cell and ident == p.cell_id:
+                return excerpt(body.splitlines())
+        raise ValueError("Cell unavailable")
+    with hit.path.open(encoding="utf-8-sig") as f:
+        return excerpt(f)
+
+
+def load_source(hit, cancelled, engine):
+    """Only move a fully loaded PDF to the GUI thread. Never touch widgets here."""
+    result = None
+    try:
+        if not current(hit.path, hit.stamp):
+            raise ValueError
+        if hit.passage.page:
+            result = QPdfDocument(None)
+            if (
+                result.load(str(hit.path)) != QPdfDocument.Error.None_
+                or result.pageCount() < hit.passage.page
+            ):
+                raise ValueError
+        else:
+            result = context(hit, cancelled.is_set)
+        if cancelled.is_set() or engine.closed:
+            return
+        if not current(hit.path, hit.stamp):
+            raise ValueError
+        if hit.passage.page:
+            result.moveToThread(engine.thread())
+    except Exception:
+        result = None
+    engine.loaded.emit(cancelled, result)
 
 
 class Reader(QDialog):
@@ -70,42 +111,52 @@ class Reader(QDialog):
         path.setText(str(hit.path))
         path.setWordWrap(True)
         layout.addWidget(path)
-        try:
-            if not current(hit.path, hit.stamp):
-                raise ValueError
-            if p.page:
-                self.doc = QPdfDocument(self)
-                if (
-                    self.doc.load(str(hit.path)) != QPdfDocument.Error.None_
-                    or self.doc.pageCount() < p.page
-                ):
-                    raise ValueError
-                self.view = QPdfView()
-                self.view.setDocument(self.doc)
-                self.view.setZoomMode(QPdfView.ZoomMode.FitToWidth)
-                self.view.pageNavigator().jump(p.page - 1, QPointF(), 0)
-            else:
-                lines, first = context(hit)
-                self.view = QPlainTextEdit()
-                self.view.setReadOnly(True)
-                self.view.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
-                self.view.setPlainText(
-                    "\n".join(f"{i:4}  {text}" for i, text in enumerate(lines, first))
-                )
-                doc = self.view.document()
-                cursor = QTextCursor(doc.findBlockByNumber(p.end - first))
-                cursor.movePosition(QTextCursor.EndOfBlock)
-                cursor.setPosition(
-                    doc.findBlockByNumber(p.start - first).position(),
-                    QTextCursor.KeepAnchor,
-                )
-                self.view.setTextCursor(cursor)
-                self.view.centerCursor()
-            layout.addWidget(self.view, 1)
-        except (OSError, ValueError, KeyError, IndexError):
-            layout.addWidget(
-                QLabel(
-                    "Source changed or unavailable. Reconnect the folder and refresh."
-                )
+        self.hit = hit
+        self.reveal = show
+        self.note = QLabel("Loading source…")
+        layout.addWidget(self.note)
+        self.cancelled = Event()
+        parent.e.loaded.connect(self.display)
+        self.future = parent.e.sources.submit(
+            load_source, hit, self.cancelled, parent.e
+        )
+        self.finished.connect(self.cancel)
+
+    def cancel(self, *args):
+        self.cancelled.set()
+        self.future.cancel()
+
+    def display(self, token, result):
+        if token is not self.cancelled or token.is_set():
+            return
+        if result is None:
+            self.note.setText(
+                "Source changed or unavailable. Reconnect the folder and refresh."
             )
-            show.setEnabled(False)
+            self.reveal.setEnabled(False)
+            return
+        self.note.hide()
+        p = self.hit.passage
+        if p.page:
+            self.doc = result
+            self.doc.setParent(self)
+            self.view = QPdfView()
+            self.view.setDocument(self.doc)
+            self.view.setZoomMode(QPdfView.ZoomMode.FitToWidth)
+            self.view.pageNavigator().jump(p.page - 1, QPointF(), 0)
+        else:
+            text, first = result
+            self.view = QPlainTextEdit()
+            self.view.setReadOnly(True)
+            self.view.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
+            self.view.setPlainText(text)
+            doc = self.view.document()
+            cursor = QTextCursor(doc.findBlockByNumber(p.end - first))
+            cursor.movePosition(QTextCursor.EndOfBlock)
+            cursor.setPosition(
+                doc.findBlockByNumber(p.start - first).position(),
+                QTextCursor.KeepAnchor,
+            )
+            self.view.setTextCursor(cursor)
+            self.view.centerCursor()
+        self.layout().addWidget(self.view, 1)

@@ -221,3 +221,75 @@ def test_private_exclusions_and_nested_negation(tmp_path):
         assert not search(con, "binary")
         store.reconcile(con, [root], ["sub/"])
         assert not search(con, "included")
+
+
+def test_file_and_path_queries(tmp_path):
+    root = tmp_path / "root"
+    folder = root / "Área 1"
+    folder.mkdir(parents=True)
+    target = folder / "wham_analysis.py"
+    target.write_text("def compute_pmf(): pass")
+    (root / "other.txt").write_text("wham_analysis.py")
+    db = tmp_path / "db"
+    store.init(db)
+    with store.connect(db) as con:
+        store.reconcile(con, [root])
+        for query in [
+            "wham_analysis",
+            "WHAM_ANALYSIS.PY",
+            "area 1/wham_analysis.py",
+            str(target),
+            '"wham_analysis.py"',
+        ]:
+            result = search(con, query)[0]
+            assert result.path == target and result.match == "Path"
+        assert search(con, "compute_pmf")[0].match == "Keyword"
+
+
+def test_quoted_boundaries(tmp_path):
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "sample.txt").write_text(
+        "first\nsecond\n" + "x\n" * 29 + "free energy\n    barrier\n"
+    )
+    (root / "long.txt").write_text("x" * 1247 + "splitword here")
+    (root / "other.txt").write_text("between files")
+    (root / "notebook.ipynb").write_text(
+        json.dumps(
+            {"cells": [{"cell_type": "code", "source": s} for s in ["left", "right"]]}
+        )
+    )
+    db = tmp_path / "db"
+    store.init(db)
+    with store.connect(db) as con:
+        store.reconcile(con, [root])
+        assert search(con, '"first second"')
+        hit = search(con, '"free   energy barrier"')[0]
+        assert hit.passage.start <= 32 and hit.passage.end == 33
+        assert search(con, '"splitword here"')
+        assert not search(con, '"left right"')
+        assert not search(con, '"barrier between"')
+        assert not search(con, '"first third"')
+
+
+def test_exclusion_prunes_cached_text_and_vectors(tmp_path):
+    import numpy as np
+
+    class Fake(Model):
+        def encode(self, texts, query=False):
+            return np.ones((len(texts), 384), dtype="float32")
+
+    root = tmp_path / "root"
+    sub = root / "private" / "deeper"
+    sub.mkdir(parents=True)
+    (sub / "cached.txt").write_text("sensitive")
+    db = tmp_path / "db"
+    store.init(db)
+    with store.connect(db) as con:
+        store.reconcile(con, [root])
+        Fake(None).fill(con, lambda: False, lambda s: None)
+        assert con.execute("SELECT * FROM vectors").fetchone()
+        store.prune(con, [str(root)], ["private/"])
+        for table in ["files", "terms", "passages", "vectors"]:
+            assert not con.execute(f"SELECT * FROM {table}").fetchone()
+        assert (sub / "cached.txt").read_text() == "sensitive"

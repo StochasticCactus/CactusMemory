@@ -1,7 +1,7 @@
 """Independent candidate lists, fused only when the local model is ready."""
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .extract import KINDS, Passage, fold
@@ -14,6 +14,7 @@ class Hit:
     stamp: str
     passage: Passage
     more: list = field(default_factory=list)
+    match: str = "Keyword"
 
     @property
     def reference(self):
@@ -24,10 +25,74 @@ class Hit:
         return KINDS[self.path.suffix.lower()]
 
 
-def lexical(con, q, strict):
+def paths(con, q, stop, limit):
+    """Match once per file. Directory queries use explicit path components."""
+    found = []
+    for (path,) in con.execute("SELECT path FROM files"):
+        if stop():
+            raise Cancelled
+        value = fold(path)
+        name = value.rsplit("/", 1)[-1]
+        if value == q or name == q:
+            rank = 0
+        elif name.rsplit(".", 1)[0] == q or value.endswith("/" + q):
+            rank = 1
+        elif "/" in q and q in value:
+            rank = 2
+        else:
+            continue
+        found.append((rank, path))
+    for _, path in sorted(found)[:limit]:
+        row = con.execute(
+            "SELECT id FROM passages WHERE path=? ORDER BY id LIMIT 1", (path,)
+        ).fetchone()
+        if row:
+            yield row[0]
+
+
+def phrases(con, q, stop):
+    """Stream adjacent chunks, retaining just enough context for a split phrase."""
+    q = " ".join(q.split())
+    previous = None
+    tail = ""
+    spans = []
+    matches = {}
+    rows = con.execute(
+        """SELECT p.id,p.path,p.page,p.cell,p.start,p.end,t.body
+        FROM passages p JOIN terms t ON t.rowid=p.id ORDER BY p.id"""
+    )
+    for key, path, page, cell, start, end, body in rows:
+        if stop():
+            raise Cancelled
+        group = path, page, cell
+        if previous != group:
+            tail, spans = "", []
+        elif last_end != start:
+            tail += " "
+        previous, last_end = group, end
+        text = tail + " ".join(body.split())
+        spans.append((len(tail), key, start))
+        pos = text.find(q)
+        if pos >= 0:
+            _, first, line = next(span for span in reversed(spans) if span[0] <= pos)
+            matches[first] = (line, end, text) if first != key else None
+            if len(matches) >= 300:
+                break
+        # Preserve whitespace at an artificial split inside a single long line.
+        if body and body[-1].isspace():
+            text += " "
+        cut = max(0, len(text) - len(q) + 1)
+        tail = text[cut:]
+        while len(spans) > 1 and spans[1][0] <= cut:
+            spans.pop(0)
+        spans = [(offset - cut, k, line) for offset, k, line in spans]
+    return matches
+
+
+def lexical(con, q):
     words = re.findall(r"[^\W_]+", q)
     special = bool(re.search(r"[^\w\s]|_", q)) and " " not in q
-    literal = strict or special or not words
+    literal = special or not words
     if not literal and len(words) > 1:
         common = set(
             "a an the of under on for with i did where how in to is do a o as os um uma de do da para em no na sob que por como".split()
@@ -65,7 +130,10 @@ def search(con, query, model=None, stop=lambda: False, limit=50):
         return []
     con.set_progress_handler(lambda: int(stop()), 1500)
     try:
-        keys = lexical(con, q, strict)
+        files = list(paths(con, q, stop, limit))
+        spans = phrases(con, q, stop) if strict else {}
+        keys = list(spans) if strict else lexical(con, q)
+        keywords = set(keys)
         if model and not strict:
             semantic = model.nearest(con, query, stop)
             scores = {}
@@ -83,7 +151,7 @@ def search(con, query, model=None, stop=lambda: False, limit=50):
                     scores[keys[0]] += 1
             keys = sorted(scores, key=scores.get, reverse=True)
         groups = {}
-        for key in keys:
+        for key in dict.fromkeys(files + keys):
             if stop():
                 raise Cancelled
             row = con.execute(
@@ -93,7 +161,14 @@ def search(con, query, model=None, stop=lambda: False, limit=50):
             ).fetchone()
             if not row:
                 continue
-            hit = Hit(Path(row[0]), row[1], Passage(*row[2:]))
+            passage = Passage(*row[2:])
+            if span := spans.get(key):
+                start, end, body = span
+                passage = replace(passage, start=start, end=end, body=body)
+            match = "Keyword" if key in keywords else "Meaning"
+            if key in files:
+                match = "Path"
+            hit = Hit(Path(row[0]), row[1], passage, match=match)
             if row[0] in groups:
                 groups[row[0]].more.append(hit)
             elif len(groups) < limit:
