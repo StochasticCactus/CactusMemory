@@ -26,23 +26,34 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 xvfb xdotool x11-utils
       - run: uv sync --locked
-      - run: uv run --locked ruff check . && uv run --locked ruff format --check .
+      - run: uv run --locked ruff check . && uv run --locked ruff format --diff .
       - name: Download pinned and verified test model
         run: |
           uv run --locked python -c 'from pathlib import Path; from cactusmemory.meaning import install; install(Path("build-model"), None, lambda: False, print)'
-      - run: uv run --locked pytest -q
+      - run: uv run --locked pytest -qs
       - if: runner.os == 'Linux'
         run: xvfb-run -a env QT_QPA_PLATFORM=xcb uv run --locked python scripts/check_x11.py
       - run: uv run --locked python scripts/build.py
-      - name: Test packaged download with Fedora's system certificates
+      - name: Check packaged HTTPS and native Wayland on Fedora
         if: runner.os == 'Linux'
         timeout-minutes: 10
         run: |
           docker run --rm -v "$PWD/dist:/packages:ro" -e QT_QPA_PLATFORM=offscreen fedora:latest bash -eu -c '
             cat /etc/fedora-release
             ls -l /etc/pki/ca-trust/extracted/pem/ /etc/pki/tls/certs/ /etc/ssl/ || true
-            dnf -qy install ca-certificates libglvnd-glx libglvnd-egl libxkbcommon-x11 fontconfig dejavu-sans-fonts libXrender libXi libxcb xcb-util-cursor libXext libgomp dbus-libs
+            dnf -qy install ca-certificates libglvnd-glx libglvnd-egl libxkbcommon-x11 fontconfig dejavu-sans-fonts libXrender libXi libxcb xcb-util-cursor libXext libgomp dbus-libs weston dbus-daemon libwayland-client libwayland-cursor libwayland-egl libxkbcommon mesa-libEGL mesa-dri-drivers
             /packages/cactusmemory/cactusmemory --smoke /packages/smoke.pdf --smoke-download
+            export XDG_RUNTIME_DIR=$(mktemp -d) XDG_SESSION_TYPE=wayland
+            weston --backend=headless --socket=cm-test --idle-time=0 &
+            compositor=$!
+            for i in {1..100}; do
+              test -S "$XDG_RUNTIME_DIR/cm-test" && break
+              kill -0 "$compositor"
+              sleep .1
+            done
+            export WAYLAND_DISPLAY=cm-test QT_QPA_PLATFORM=wayland
+            dbus-run-session -- /packages/cactusmemory/cactusmemory --smoke /packages/smoke.pdf
+            kill "$compositor"
           '
       - if: runner.os == 'macOS'
         run: ditto -c -k --keepParent dist/CactusMemory.app dist/CactusMemory-macOS-arm64.zip

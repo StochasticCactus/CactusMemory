@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from cactusmemory import store
-from cactusmemory.meaning import Model, install
+from cactusmemory.meaning import REV, Model, install
 from cactusmemory.search import search
 
 DOCS = {
@@ -66,6 +66,7 @@ def test_real_model(tmp_path, monkeypatch):
     with store.connect(db) as con:
         store.reconcile(con, [root])
         model.fill(con, lambda: False, lambda s: None)
+        report_scores(con, model)
         for engine in [None, model]:
             ranks = []
             for query, label in LABELS:
@@ -95,3 +96,33 @@ def test_bad_model(tmp_path):
     assert not (tmp_path / "model").exists()
     with pytest.raises(store.Cancelled):
         install(tmp_path / "model", tmp_path, lambda: True, lambda s: None)
+
+
+def report_scores(con, model):
+    """Compare held-out unrelated topics with the labeled development queries."""
+    import numpy as np
+
+    rows = con.execute(
+        """SELECT p.path,v.vector FROM passages p JOIN vectors v
+        ON p.digest=v.digest WHERE v.revision=?""",
+        (REV,),
+    ).fetchall()
+    vectors = np.array([np.frombuffer(r[1], "<f2") for r in rows], dtype="float32")
+    names = [Path(r[0]).name for r in rows]
+    negatives = [
+        "sourdough bread recipe",
+        "como afinar um violino",
+        "install printer drivers",
+        "airport boarding pass",
+        "football match results",
+    ]
+    for q, label in LABELS + [(q, None) for q in negatives]:
+        scores = vectors @ model.encode([q], query=True)[0]
+        target = max((s for s, name in zip(scores, names) if name == label), default=0)
+        print(
+            q,
+            "target/top/median",
+            round(float(target), 4),
+            round(float(max(scores)), 4),
+            round(float(np.median(scores)), 4),
+        )
