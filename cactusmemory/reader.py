@@ -1,23 +1,26 @@
+import os
 import subprocess
 import sys
 import time
 from threading import Event
 
-from PySide6.QtCore import QPointF, Qt, QUrl
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QFontDatabase, QTextCursor
 from PySide6.QtPdf import QPdfDocument
-from PySide6.QtPdfWidgets import QPdfView
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
 )
 
+from .documents import DOCUMENTS, document_lines
 from .extract import notebook
+from .pdf import PdfPanel
 from .store import current
 
 
@@ -26,6 +29,31 @@ def reveal(path):
         subprocess.Popen(["/usr/bin/open", "-R", str(path)])
     else:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
+
+
+def destination(hit):
+    """Use trusted installed applications with literal path arguments."""
+    p = hit.passage
+    path = str(hit.path)
+    if p.page:
+        options = [
+            ("/usr/bin/okular", "--page", str(p.page), path),
+            ("/usr/bin/evince", f"--page-index={p.page}", path),
+        ]
+    elif p.cell or hit.kind in DOCUMENTS:
+        return None
+    else:
+        options = [
+            ("/usr/bin/kate", "--line", str(p.start), path),
+            ("/usr/bin/gedit", f"+{p.start}", path),
+            ("/usr/bin/code", "--goto", f"{path}:{p.start}"),
+            (
+                "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+                "--goto",
+                f"{path}:{p.start}",
+            ),
+        ]
+    return next((cmd for cmd in options if os.access(cmd[0], os.X_OK)), None)
 
 
 def context(hit, stop):
@@ -52,6 +80,8 @@ def context(hit, stop):
                 result.append(f"{i:4}  {line}")
         return "\n".join(result), first
 
+    if hit.kind in DOCUMENTS:
+        return excerpt(document_lines(hit.path, hit.kind))
     if p.cell:
         for i, ident, kind, body in notebook(hit.path):
             if stop():
@@ -106,9 +136,24 @@ class Reader(QDialog):
         copy.clicked.connect(lambda: QApplication.clipboard().setText(hit.reference))
         show = QPushButton("Reveal")
         show.clicked.connect(lambda: reveal(hit.path))
+        self.actions = QPushButton("More")
+        self.actions.setEnabled(False)
+        self.menu = QMenu(self)
+        self.actions.setMenu(self.menu)
+        self.menu.addAction(
+            "Copy path", lambda: QApplication.clipboard().setText(str(hit.path))
+        )
+        self.menu.addAction(
+            "Copy passage", lambda: QApplication.clipboard().setText(p.body)
+        )
+        self.menu.addAction("Open with default application", self.external)
+        if command := destination(hit):
+            label = f"Open at page {p.page}" if p.page else f"Open at line {p.start}"
+            self.menu.addAction(label, lambda: self.external(command))
         close = QPushButton("Close")
         close.clicked.connect(self.reject)
-        for b in (copy, show, close):
+        for b in (copy, show, self.actions, close):
+            b.setAutoDefault(False)
             top.addWidget(b)
         path = QLabel()
         path.setTextFormat(Qt.PlainText)
@@ -118,6 +163,8 @@ class Reader(QDialog):
         self.hit = hit
         self.reveal = show
         self.note = QLabel("Loading source…")
+        self.note.setTextFormat(Qt.PlainText)
+        self.note.setWordWrap(True)
         layout.addWidget(self.note)
         self.cancelled = Event()
         parent.e.loaded.connect(self.display)
@@ -126,7 +173,35 @@ class Reader(QDialog):
         )
         self.finished.connect(self.cancel)
 
+    def external(self, command=None):
+        path = self.hit.path
+        try:
+            if not current(path, self.hit.stamp):
+                raise ValueError(
+                    "Source changed or unavailable. Refresh before opening."
+                )
+            if command:
+                subprocess.Popen(command)
+            elif path.stat().st_mode & 0o111:
+                raise ValueError(
+                    "Executable file. Use Reveal or open at the line in an editor."
+                )
+            elif not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
+                raise OSError
+            else:
+                self.note.hide()
+            return
+        except ValueError as exc:
+            self.note.setText(str(exc))
+        except OSError:
+            self.note.setText(
+                "Could not launch a viewer. Check the default app or use Reveal."
+            )
+        self.note.show()
+
     def cancel(self, *args):
+        if hasattr(self, "pdf"):
+            self.pdf.remember()
         self.cancelled.set()
         self.future.cancel()
 
@@ -140,14 +215,15 @@ class Reader(QDialog):
             self.reveal.setEnabled(False)
             return
         self.note.hide()
+        self.actions.setEnabled(True)
         p = self.hit.passage
         if p.page:
             self.doc = result
             self.doc.setParent(self)
-            self.view = QPdfView()
-            self.view.setDocument(self.doc)
-            self.view.setZoomMode(QPdfView.ZoomMode.FitToWidth)
-            self.view.pageNavigator().jump(p.page - 1, QPointF(), 0)
+            self.pdf = PdfPanel(self.doc, self.hit, self.parent().e)
+            self.view = self.pdf.view
+            self.layout().addWidget(self.pdf, 1)
+            return
         else:
             text, first = result
             self.view = QPlainTextEdit()

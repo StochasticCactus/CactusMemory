@@ -107,7 +107,7 @@ class Row(QFrame):
         h.addLayout(v, 1)
         p = hit.passage
         body = " ".join(p.body.split())
-        offset = fold(body).find(fold(win.field.text().strip('"')))
+        offset = fold(body).find(fold(hit.query))
         if offset > 32:
             body = "…" + body[offset - 26 :]
         for text, size, bold in [
@@ -115,7 +115,7 @@ class Row(QFrame):
             (body, 14, False),
             (f"{hit.match} · {hit.reference}", 12, False),
         ]:
-            label = Elided(text, size == 12, win.field.text() if size != 12 else "")
+            label = Elided(text, size == 12, hit.query if size != 12 else "")
             font = label.font()
             font.setPixelSize(size)
             font.setBold(bold)
@@ -193,6 +193,10 @@ class Window(QWidget):
         self.field = QLineEdit()
         self.field.setPlaceholderText("Search your library")
         self.field.setAccessibleName("Search your library")
+        self.field.setToolTip(
+            'Try "free energy" type:pdf, lang:python -path:old, ext:tex, '
+            "code:true, after:2026-01-01 or before:2026-06-01"
+        )
         self.field.setMaxLength(512)
         self.field.setClearButtonEnabled(True)
         self.field.installEventFilter(self)
@@ -248,6 +252,7 @@ class Window(QWidget):
         self.pending = False
         self.e.status.connect(self.status)
         self.e.results.connect(self.populate)
+        self.e.search_error.connect(self.show_error)
         self.e.updated.connect(self.retry)
         self.e.restricted.connect(self.reset_results)
         self.e.changed.connect(self.layout_panel)
@@ -386,6 +391,11 @@ class Window(QWidget):
     def run(self):
         if self.field.text().strip() and self.isVisible() and not self.dialog:
             self.e.find(self.field.text())
+
+    def show_error(self, n, message):
+        if n == self.e.generation:
+            self.populate(n, [])
+            self.message.setText(message)
 
     def populate(self, n, hits):
         if n != self.e.generation or self.dialog:

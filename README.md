@@ -3,6 +3,8 @@
 Search scientific documents, source code and notebooks on your computer. Every result opens the original page, cell or lines. No accounts, telemetry or generated answers.
 
 ![Search for entropy in the sample library](docs/screens/search-732.png)
+See the [search guide](docs/search.md) for filters, opt-in scientific formats, PDF navigation, native viewers and indexing statistics.
+
 
 ## Start here
 

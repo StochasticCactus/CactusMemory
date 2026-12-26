@@ -1,5 +1,9 @@
 # Handoff · 25 December 2026
 
+## 0.2.0 · Phase 2 search and reader
+
+Based on merged Phase 1 at f467735. On Debian x86-64 with Python 3.12 and offscreen Qt, all 34 tests passed with the verified E5 model, including filtered ranking, format removal while offline, external-open identity checks and PDF navigation. Ruff lint and format checks passed. Run `CACTUS_TEST_MODEL=$PWD/build-model QT_QPA_PLATFORM=offscreen uv run --locked pytest -q` after installing the pinned model there. Native app handoff was simulated. The new document types use extracted text coordinates. See [search](docs/search.md) for limits.
+
 ## 0.1.2 · Phase 1 reliability
 
 See [PR #3](https://github.com/StochasticCactus/CactusMemory/pull/3). Run `QT_QPA_PLATFORM=offscreen CACTUS_TEST_MODEL=/path/to/e5 uv run --locked pytest -qs` with the pinned model. CI exercises Ubuntu x86-64, macOS arm64 and a packaged Linux runtime under Fedora Wayland. A headless Weston display does not establish live GNOME portal approval, global focus or physical shortcut behavior.
