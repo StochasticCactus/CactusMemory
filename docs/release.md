@@ -16,3 +16,12 @@ Check the downloaded manifest and archives, attach the required third-party sour
 ## Audit record
 
 For Phase 3, the 26 commits returned on main through f467735 were screened using the GitHub-provided patches and commit messages. No obvious credential or user-home path was found in those checks. All six tracked screenshots showed the isolated example library or welcome screen. The release workflow repeats a full reachable-file check on a non-shallow Linux checkout. Repository metadata, discussions, private refs outside that clone and generated artifacts require separate review.
+
+## Publishing the Python package
+
+The Python package installs the `cactusmemory` command. Pip resolves the runtime dependencies. The model and frozen desktop bundles stay out of the wheel. Publishing is independent of the desktop archives.
+
+1. Before the first release, configure the GitHub environment `pypi` to allow deployments from `main` only. In [PyPI Publishing](https://pypi.org/manage/account/publishing/), add a pending GitHub publisher for project `cactusmemory`, owner `StochasticCactus`, repository `CactusMemory`, workflow `pypi.yml`, environment `pypi`. If the project already exists under your account, use its Publishing settings. No API token is needed.
+2. Check the reviewed version on `main`, the [PyPI description](pypi.md) and the desktop checks. Use a fresh version for each upload. Published files cannot be replaced.
+3. In [Actions → Python package](https://github.com/StochasticCactus/CactusMemory/actions/workflows/pypi.yml), choose **Run workflow**, select `main` and enter the exact version from `pyproject.toml` without a leading `v`. This publishes to the real PyPI index. Pull requests only build and test.
+4. In a fresh Python 3.12 environment outside the checkout, run `python -m pip install cactusmemory`, `python -m pip check` and `cactusmemory`. Check the sample library, then switch the README and Wiki quick start to the verified PyPI command.

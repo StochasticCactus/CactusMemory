@@ -1,5 +1,11 @@
 # Handoff · 26 December 2026
 
+## Python package
+
+The README uses pip with the public GitHub archive. The wheel exposes `cactusmemory` and `python -m cactusmemory`. The [Python package workflow](.github/workflows/pypi.yml) builds the wheel from the source distribution and tests it outside the checkout. Publishing requires a manual run on main with a matching version and a configured PyPI publisher. See the [release steps](docs/release.md#publishing-the-python-package).
+
+Built on Fedora x86-64 with Python 3.12 using `python -m build`. Both distributions passed `python -m twine check --strict dist/*`. This is separate from uploading to PyPI or testing a physical desktop.
+
 ## 0.2.2 · Search responsiveness
 
 The desktop now returns keyword results first. When typing pauses, a separate queue computes the hybrid ranking using those same candidates. One local child process handles E5 startup and inference for both indexing and queries. Turning meaning search off or leaving it idle releases the worker. Unfiltered searches can reuse up to 80 MiB of packed vector data. The engine drops it on writes, profile changes and hide. Filtered searches and larger indexes stream from SQLite.
