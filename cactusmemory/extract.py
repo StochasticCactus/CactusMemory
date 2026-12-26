@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
 
+from .documents import DOCUMENTS, document_lines
+
 VERSION = 1
 FORMATS = {
     "PDF": "pdf",
@@ -20,6 +22,47 @@ FORMATS = {
     "Rust": "rs",
     "Shell": "sh bash zsh",
     "Jupyter": "ipynb",
+}
+DEFAULT_FORMATS = list(FORMATS)
+FORMATS.update(
+    {
+        "GROMACS": "mdp top itp xvg",
+        "SLURM": "slurm sbatch",
+        "BibTeX": "bib",
+        "RIS": "ris",
+        "Julia": "jl",
+        "R": "r",
+        "MATLAB": "m",
+        "Java": "java",
+        "Go": "go",
+        "JavaScript": "js mjs cjs",
+        "YAML": "yml yaml",
+        "TOML": "toml",
+        "JSON": "json",
+        "INI": "ini",
+        "CSV": "csv",
+        "TSV": "tsv",
+        "HTML": "html htm",
+        "EPUB": "epub",
+        "Word": "docx",
+        "OpenDocument": "odt",
+        "RTF": "rtf",
+    }
+)
+CODE = {
+    "Julia",
+    "R",
+    "MATLAB",
+    "Java",
+    "Go",
+    "JavaScript",
+    "SLURM",
+    "Python",
+    "C",
+    "C++",
+    "Fortran",
+    "Rust",
+    "Shell",
 }
 KINDS = {"." + ext: kind for kind, exts in FORMATS.items() for ext in exts.split()}
 
@@ -144,7 +187,9 @@ def sections(lines, kind, default, **coords):
 
 def extract(path: Path, warnings):
     kind = KINDS[path.suffix.lower()]
-    if kind == "PDF":
+    if kind in DOCUMENTS:
+        yield from sections(document_lines(path, kind), kind, path.stem)
+    elif kind == "PDF":
         from pypdf import PdfReader
 
         with path.open("rb") as f:

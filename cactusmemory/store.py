@@ -9,9 +9,11 @@ from pathlib import Path
 
 from pathspec import GitIgnoreSpec
 
-from .extract import KINDS, VERSION, extract, fold
+from .extract import CODE, DEFAULT_FORMATS, KINDS, VERSION, extract, fold
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS scan(
+ id INTEGER PRIMARY KEY CHECK(id=1), refreshed TEXT, checked INTEGER, updated INTEGER, skipped INTEGER);
 CREATE TABLE IF NOT EXISTS files(
  path TEXT PRIMARY KEY, root TEXT, fingerprint TEXT, repo TEXT, relative TEXT, issue TEXT);
 CREATE TABLE IF NOT EXISTS passages(
@@ -63,14 +65,7 @@ def current(path, stamp):
 
 def symbol_context(path, title):
     file = Path(path)
-    if KINDS.get(file.suffix.lower()) in {
-        "Python",
-        "C",
-        "C++",
-        "Rust",
-        "Shell",
-        "Fortran",
-    }:
+    if KINDS.get(file.suffix.lower()) in CODE:
         return (title + " " + file.stem).replace("_", " ")
     return ""
 
@@ -117,7 +112,7 @@ class Cancelled(Exception):
     pass
 
 
-def walk(root, patterns, watch, stop):
+def walk(root, patterns, watch, stop, formats=DEFAULT_FORMATS, skipped=None):
     exclusions = GitIgnoreSpec.from_lines(patterns)
 
     def visit(folder, rules, repo):
@@ -136,6 +131,8 @@ def walk(root, patterns, watch, stop):
             for entry in entries:
                 if stop():
                     raise Cancelled
+                if skipped is not None and entry.is_file(follow_symlinks=False):
+                    skipped[0] += 1
                 name = entry.name
                 if name.startswith(".") or entry.is_symlink() or SECRET.search(name):
                     continue
@@ -148,7 +145,7 @@ def walk(root, patterns, watch, stop):
                         or name.startswith("cmake-build-")
                     ):
                         continue
-                elif path.suffix.lower() not in KINDS or not entry.is_file(
+                elif KINDS.get(path.suffix.lower()) not in formats or not entry.is_file(
                     follow_symlinks=False
                 ):
                     continue
@@ -164,6 +161,8 @@ def walk(root, patterns, watch, stop):
                 if directory:
                     yield from visit(path, rules, repo)
                 else:
+                    if skipped is not None:
+                        skipped[0] -= 1
                     watch.add(str(path))
                     yield path, repo
 
@@ -174,14 +173,23 @@ def forget(con, root=None):
     with con:
         if root is None:
             con.execute("DELETE FROM files")
+            con.execute("DELETE FROM scan")
         else:
             con.execute("DELETE FROM files WHERE root=?", (str(root),))
 
 
-def reconcile(con, roots, patterns=(), stop=lambda: False, progress=lambda s: None):
+def reconcile(
+    con,
+    roots,
+    patterns=(),
+    stop=lambda: False,
+    progress=lambda s: None,
+    formats=DEFAULT_FORMATS,
+):
     watch = set()
     problems = []
-    count = 0
+    skipped = [0]
+    count = checked = 0
     selected = set(map(Path, roots))
     for root in sorted(selected):
         if selected.intersection(root.parents):
@@ -199,7 +207,10 @@ def reconcile(con, roots, patterns=(), stop=lambda: False, progress=lambda s: No
             # An unmounted volume may leave an empty mount point.
             if old and all(v.split(":")[1] != str(device) for v in old.values()):
                 raise OSError
-            for path, repo in walk(root, patterns, watch, stop):
+            for path, repo in walk(root, patterns, watch, stop, formats, skipped):
+                checked += 1
+                if checked % 100 == 0:
+                    progress(f"Checked {checked} files · Updated {count}")
                 name = str(path)
                 stamp = fingerprint(path)
                 if old.pop(name, None) == stamp:
@@ -244,7 +255,7 @@ def reconcile(con, roots, patterns=(), stop=lambda: False, progress=lambda s: No
                         warnings.append(
                             str(e)
                             if type(e) is ValueError
-                            else "Unreadable or invalid file"
+                            else "Cannot read this file. Check its format and permissions."
                         )
                     if not current(path, stamp):
                         raise OSError
@@ -258,7 +269,7 @@ def reconcile(con, roots, patterns=(), stop=lambda: False, progress=lambda s: No
                         )
                 count += 1
                 if count == 1 or count % 20 == 0:
-                    progress(f"Updated {count} files")
+                    progress(f"Checked {checked} files · Updated {count}")
             if stop():
                 raise Cancelled
             if root.stat().st_dev != device:
@@ -270,19 +281,24 @@ def reconcile(con, roots, patterns=(), stop=lambda: False, progress=lambda s: No
                 )
         except OSError:
             problems.append(f"Offline or unreadable — {root}. Reconnect and refresh.")
+    with con:
+        con.execute(
+            "INSERT OR REPLACE INTO scan VALUES(1,datetime('now','localtime'),?,?,?)",
+            (checked, count, skipped[0]),
+        )
     problems.extend(
-        f"{Path(r[0]).name} — {r[1]}"
+        f"{r[0]} — {r[1]}"
         for r in con.execute("SELECT path,issue FROM files WHERE issue!='' LIMIT 50")
     )
     return watch, problems
 
 
-def prune(con, roots, patterns):
+def prune(con, roots, patterns, formats=DEFAULT_FORMATS):
     """Apply saved policy to cached paths, even on disconnected volumes."""
     spec = GitIgnoreSpec.from_lines(patterns)
     remove = []
     for path, root in con.execute("SELECT path,root FROM files"):
-        if root not in roots:
+        if root not in roots or KINDS.get(Path(path).suffix.lower()) not in formats:
             remove.append((path,))
             continue
         relative = Path(path).relative_to(root)
@@ -292,3 +308,26 @@ def prune(con, roots, patterns):
             remove.append((path,))
     with con:
         con.executemany("DELETE FROM files WHERE path=?", remove)
+
+
+def statistics(con):
+    """Snapshot of committed content, including cached results on offline roots."""
+    files, passages, vectors, issues = con.execute("""
+        SELECT count(*), (SELECT count(*) FROM passages),
+        (SELECT count(*) FROM vectors), count(*) FILTER (WHERE issue != '')
+        FROM files
+    """).fetchone()
+    pages = con.execute("PRAGMA page_count").fetchone()[0]
+    size = con.execute("PRAGMA page_size").fetchone()[0] * pages
+    last = con.execute(
+        "SELECT refreshed, checked, updated, skipped FROM scan"
+    ).fetchone()
+    refresh = (
+        f"\nLast scan {last[0]} · {last[1]:,} checked · {last[2]:,} updated · {last[3]:,} skipped"
+        if last
+        else ""
+    )
+    return (
+        f"{files:,} files · {passages:,} passages · {vectors:,} vectors\n"
+        f"{size / 2**20:.1f} MiB index · {issues:,} files with warnings{refresh}"
+    )

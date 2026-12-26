@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .extract import KINDS, Passage, fold
+from .filters import parse
 from .store import Cancelled
 
 
@@ -15,6 +16,7 @@ class Hit:
     passage: Passage
     more: list = field(default_factory=list)
     match: str = "Keyword"
+    query: str = ""
 
     @property
     def reference(self):
@@ -25,15 +27,42 @@ class Hit:
         return KINDS[self.path.suffix.lower()]
 
 
-def paths(con, q, stop, limit):
+def scope(con, query, stop):
+    """Filter files once per query, before any passage or vector limits."""
+    allowed = set()
+    for path, stamp in con.execute("SELECT path,fingerprint FROM files"):
+        if stop():
+            raise Cancelled
+        if query.matches(path, stamp):
+            allowed.add(path)
+    if query.excluded:
+        for path, title, body in con.execute(
+            "SELECT p.path,t.title,t.body FROM passages p JOIN terms t ON t.rowid=p.id"
+        ):
+            if stop():
+                raise Cancelled
+            if path in allowed and any(
+                term in body or term in title or term in fold(Path(path).name)
+                for term in query.excluded
+            ):
+                allowed.discard(path)
+    return allowed
+
+
+def paths(con, q, stop, limit, allowed):
     """Match once per file. Directory queries use explicit path components."""
     found = []
-    for (path,) in con.execute("SELECT path FROM files"):
+    candidates = (
+        allowed
+        if allowed is not None
+        else (r[0] for r in con.execute("SELECT path FROM files"))
+    )
+    for path in candidates:
         if stop():
             raise Cancelled
         value = path.lower() if path.isascii() else fold(path)
         name = value.rsplit("/", 1)[-1]
-        if value == q or name == q:
+        if not q or value == q or name == q:
             rank = 0
         elif name.rsplit(".", 1)[0] == q or value.endswith("/" + q):
             rank = 1
@@ -42,15 +71,19 @@ def paths(con, q, stop, limit):
         else:
             continue
         found.append((rank, path))
-    for _, path in sorted(found)[:limit]:
+    count = 0
+    for _, path in sorted(found):
         row = con.execute(
             "SELECT id FROM passages WHERE path=? ORDER BY id LIMIT 1", (path,)
         ).fetchone()
         if row:
             yield row[0]
+            count += 1
+            if count >= limit:
+                break
 
 
-def phrases(con, q, stop):
+def phrases(con, q, stop, filtered):
     """Stream adjacent chunks, retaining just enough context for a split phrase."""
     q = " ".join(q.split())
     previous = None
@@ -60,7 +93,9 @@ def phrases(con, q, stop):
     matches = {}
     rows = con.execute(
         """SELECT p.id,p.path,p.page,p.cell,p.start,p.end,t.body
-        FROM passages p JOIN terms t ON t.rowid=p.id ORDER BY p.id"""
+        FROM passages p JOIN terms t ON t.rowid=p.id"""
+        + (" WHERE in_scope(p.path)" if filtered else "")
+        + " ORDER BY p.id"
     )
     for key, path, page, cell, start, end, body in rows:
         if stop():
@@ -91,7 +126,12 @@ def phrases(con, q, stop):
     return matches
 
 
-def lexical(con, q):
+def lexical(con, q, filtered):
+    condition = (
+        " AND rowid IN (SELECT id FROM passages WHERE in_scope(path))"
+        if filtered
+        else ""
+    )
     words = re.findall(r"[^\W_]+", q)
     special = bool(re.search(r"[^\w\s]|_", q)) and " " not in q
     literal = special or not words
@@ -104,7 +144,10 @@ def lexical(con, q):
         return [
             r[0]
             for r in con.execute(
-                "SELECT rowid FROM terms WHERE instr(body,?) LIMIT 300", (q,)
+                "SELECT rowid FROM terms WHERE instr(body,?)"
+                + condition
+                + " LIMIT 300",
+                (q,),
             )
         ]
     expr = (" AND " if literal else " OR ").join(
@@ -116,7 +159,7 @@ def lexical(con, q):
     if literal:
         sql += " AND instr(body,?)"
         args.append(q)
-    sql += " ORDER BY rank LIMIT 300"
+    sql += condition + " ORDER BY rank LIMIT 300"
     rows = con.execute(sql, args)
     return [
         r[0]
@@ -125,19 +168,30 @@ def lexical(con, q):
 
 
 def search(con, query, model=None, stop=lambda: False, limit=50):
-    query = query.strip()[:512]
+    parsed = parse(query)
+    filtered = bool(parsed.excluded or parsed.rules)
+    query = parsed.text
     strict = len(query) > 1 and query[0] == query[-1] == '"'
     q = fold(query[1:-1] if strict else query).strip()
-    if not q:
+    if not q and (not filtered or strict):
         return []
     con.set_progress_handler(lambda: int(stop()), 1500)
     try:
-        files = list(paths(con, q, stop, limit))
-        spans = phrases(con, q, stop) if strict else {}
-        keys = list(spans) if strict else lexical(con, q)
+        allowed = scope(con, parsed, stop) if filtered else None
+        if filtered:
+            if not allowed:
+                return []
+            con.create_function("in_scope", 1, allowed.__contains__)
+        files = list(paths(con, q, stop, limit, allowed))
+        spans = phrases(con, q, stop, filtered) if strict else {}
+        keys = list(spans) if strict else lexical(con, q, filtered) if q else []
         keywords = set(keys)
-        if model and not strict:
-            semantic = model.nearest(con, query, stop)
+        if model and q and not strict:
+            semantic = (
+                model.nearest(con, query, stop, filtered=True)
+                if filtered
+                else model.nearest(con, query, stop)
+            )
             scores = {}
             for ranking in [keys, semantic]:
                 for i, key in enumerate(ranking):
@@ -182,8 +236,10 @@ def search(con, query, model=None, stop=lambda: False, limit=50):
                 passage = replace(passage, end=end, body="".join(pieces))
             match = "Keyword" if key in keywords else "Meaning"
             if key in files:
-                match = "Path"
-            hit = Hit(Path(row[0]), row[1], passage, match=match)
+                match = "Path" if q else "Filter"
+            hit = Hit(
+                Path(row[0]), row[1], passage, match=match, query=query.strip('"')
+            )
             if row[0] in groups:
                 groups[row[0]].more.append(hit)
             elif len(groups) < limit:
@@ -191,3 +247,5 @@ def search(con, query, model=None, stop=lambda: False, limit=50):
         return list(groups.values())
     finally:
         con.set_progress_handler(None, 0)
+        if filtered:
+            con.create_function("in_scope", 1, None)

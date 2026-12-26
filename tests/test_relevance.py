@@ -129,3 +129,66 @@ def report_scores(con, model):
             round(float(max(scores)), 4),
             round(float(np.median(scores)), 4),
         )
+
+
+# Separate corpus so new examples do not change the original calibration set.
+LAB = {
+    "umbrella/run.mdp": "pull-coord1-k = 1000 ; harmonic force constant",
+    "umbrella/slurm.sbatch": "#SBATCH --time=02:00:00\ngmx mdrun -deffnm window",
+    "umbrella/wham.py": "def compute_pmf(histograms):\n    # weighted histogram analysis\n    pass",
+    "archive/run.mdp": "pull-coord1-k = 500 ; old force constant",
+    "theory.tex": r"\section{Free energy} Helmholtz free energy and entropy",
+    "notes.md": "# Mecânica estatística\nFlutuações de energia e capacidade térmica",
+    "bins.f90": "subroutine histogram(samples)\nend",
+    "library.bib": "@article{diffusion, title={Brownian motion in water}}",
+    "thermo.csv": "time,temperature,pressure\n0,300,1",
+    "system.top": "[ molecules ]\nLipid 128",
+    "graph.xvg": '@ title "Density profile"',
+    "analysis.R": "cumulative_mean <- function(x) cumsum(x)/seq_along(x)",
+}
+LAB_LABELS = [
+    ('path:umbrella "force constant"', "umbrella/run.mdp"),
+    ("-path:archive pull-coord1-k", "umbrella/run.mdp"),
+    ("ext:sbatch mdrun", "umbrella/slurm.sbatch"),
+    ("lang:fortran histogram", "bins.f90"),
+    ("type:code compute_pmf", "umbrella/wham.py"),
+    ("type:markdown flutuacoes", "notes.md"),
+    ('"mecanica estatistica"', "notes.md"),
+    ('"free energy"', "theory.tex"),
+    ("type:bibtex Brownian", "library.bib"),
+    ("ext:csv pressure", "thermo.csv"),
+    ("type:gromacs lipid", "system.top"),
+    ('"density profile"', "graph.xvg"),
+    ("lang:r cumulative_mean", "analysis.R"),
+    ("run.mdp -path:umbrella", "archive/run.mdp"),
+]
+
+
+@pytest.mark.parametrize("hybrid", [False, True])
+def test_lab_relevance(tmp_path, hybrid):
+    from cactusmemory.extract import FORMATS
+
+    folder = os.getenv("CACTUS_TEST_MODEL")
+    if hybrid and not folder:
+        pytest.skip("Set CACTUS_TEST_MODEL to run verified E5")
+    model = Model(Path(folder)) if hybrid else None
+    root = tmp_path / "lab"
+    for name, body in LAB.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body)
+    db = tmp_path / "db"
+    store.init(db)
+    with store.connect(db) as con:
+        store.reconcile(con, [root], formats=FORMATS)
+        if model:
+            model.fill(con, lambda: False, lambda s: None)
+        for query, label in LAB_LABELS:
+            top = search(con, query, model)
+            assert top and top[0].path == root / label, query
+        for query in [
+            "type:pdf entropy",
+            'lang:python "Brownian motion"',
+            "path:archive -ext:mdp",
+        ]:
+            assert not search(con, query, model)

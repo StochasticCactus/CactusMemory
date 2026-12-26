@@ -229,6 +229,11 @@ class Model:
     def fill(self, con, stop, progress):
         cursor = 0
         total = 0
+        remaining = con.execute(
+            """SELECT count(DISTINCT p.digest) FROM passages p
+            WHERE NOT EXISTS(SELECT 1 FROM vectors v WHERE v.digest=p.digest AND revision=?)""",
+            (REV,),
+        ).fetchone()[0]
         while True:
             if stop():
                 raise Cancelled
@@ -264,14 +269,17 @@ class Model:
                     ),
                 )
             total += len(texts)
-            progress(f"Search by meaning · {total} passages")
+            progress(
+                f"Search by meaning · {100 * total // max(1, remaining)}% · {total} passages"
+            )
 
-    def nearest(self, con, query, stop):
+    def nearest(self, con, query, stop, filtered=False):
         import numpy as np
 
         rows = con.execute(
             """SELECT p.id,v.vector FROM vectors v JOIN passages p
-            ON p.digest=v.digest WHERE revision=?""",
+            ON p.digest=v.digest WHERE revision=?"""
+            + (" AND in_scope(p.path)" if filtered else ""),
             (REV,),
         )
         if not (batch := rows.fetchmany(2048)):

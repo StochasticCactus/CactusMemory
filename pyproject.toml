@@ -1,12 +1,20 @@
 [project]
 name = "cactusmemory"
-version = "0.1.2"
+version = "0.2.0"
 description = "Local desktop search for scientific libraries"
 requires-python = ">=3.12,<3.13"
 dependencies = [
- "certifi", "pyside6>=6.8,<6.11", "pypdf>=6.1,<7", "pathspec>=0.12",
- "python-xlib>=0.33; sys_platform=='linux'", "dbus-next>=0.2.3; sys_platform=='linux'",
- "numpy>=2,<3", "onnxruntime>=1.21,<1.25", "tokenizers>=0.21,<0.23"
+ "certifi",
+ "pyside6>=6.8,<6.11",
+ "pypdf>=6.1,<7",
+ "pathspec>=0.12",
+ "python-xlib>=0.33; sys_platform=='linux'",
+ "dbus-next>=0.2.3; sys_platform=='linux'",
+ "numpy>=2,<3",
+ "onnxruntime>=1.21,<1.25",
+ "tokenizers>=0.21,<0.23",
+ "defusedxml>=0.7.1",
+ "striprtf>=0.0.29",
 ]
 
 [project.gui-scripts]
