@@ -1,4 +1,4 @@
-"""Qt owns lifecycle. Two serialized work queues isolate retrieval from the writer."""
+"""Qt owns lifecycle. Keyword results never queue behind inference."""
 
 import json
 import shutil
@@ -14,8 +14,9 @@ from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer, Signal
 from . import store
 from .extract import DEFAULT_FORMATS
 from .filters import FilterError
-from .meaning import FILES, InstallProgress, Model, install, install_error
-from .search import search
+from .inference import DesktopModel
+from .meaning import FILES, InstallProgress, install, install_error
+from .search import refine, search
 
 
 def sample(base):
@@ -56,6 +57,8 @@ def sample(base):
 class Engine(QObject):
     status = Signal(str)
     results = Signal(int, object)
+    preview = Signal(int, object, object)
+    refined = Signal(int, object)
     search_error = Signal(int, str)
     statistics = Signal(object, str)
     loaded = Signal(object, object)
@@ -86,7 +89,8 @@ class Engine(QObject):
         )
         if self.settings.exists():
             self.config.update(json.loads(self.settings.read_text()))
-        self.model = Model(base / "e5")
+        self.model = DesktopModel(base / "e5")
+        self.model.reset_cache(True)
         self.problems = []
         self.install_progress = InstallProgress("")
         self.install_source = None
@@ -98,6 +102,12 @@ class Engine(QObject):
         self.writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="index")
         self.reader = ThreadPoolExecutor(max_workers=1, thread_name_prefix="search")
         self.sources = ThreadPoolExecutor(max_workers=1, thread_name_prefix="source")
+        self.semantic = ThreadPoolExecutor(max_workers=1, thread_name_prefix="meaning")
+        self.refinement = None
+        self.queued = None
+        self.settle = QTimer(self, singleShot=True, interval=180)
+        self.settle.timeout.connect(self.run_semantic)
+        self.preview.connect(self.schedule_semantic)
         self.generation = 0
         self.future = None
         self.watcher = QFileSystemWatcher(self)
@@ -137,6 +147,9 @@ class Engine(QObject):
         )
 
     def save(self, **changes):
+        if "sample" in changes or changes.get("meaning") is False:
+            self.invalidate()
+            self.model.reset_cache(self.visible and not self.busy)
         self.config.update(changes)
         tmp = self.settings.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.config))
@@ -151,7 +164,7 @@ class Engine(QObject):
             self.refresh()
         self.last_check = now
         if self.model.session is not None and time.monotonic() - self.model.last > 120:
-            self.reader.submit(self.model.release, 120)
+            self.semantic.submit(self.model.release, 120)
 
     def schedule(self, *args):
         if self.active:
@@ -169,6 +182,8 @@ class Engine(QObject):
             changes["positions"] = {}
         if changes:
             self.save(**changes)
+        if changes.get("meaning") is False:
+            self.semantic.submit(self.model.release)
         if "patterns" in changes or "formats" in changes:
             self.enforce_policy()
         self.unwatch()
@@ -229,23 +244,30 @@ class Engine(QObject):
                 for row in con.execute("SELECT DISTINCT root FROM files").fetchall():
                     if row[0] not in roots:
                         store.forget(con, row[0])
+                last_update = 0.0
+
+                def report(message):
+                    nonlocal last_update
+                    now = time.monotonic()
+                    if now - last_update >= 0.12 and not stop():
+                        self.status.emit(message)
+                        last_update = now
+
                 watched, issues = store.reconcile(
                     con,
                     roots,
                     config["patterns"],
                     stop,
-                    self.status.emit,
+                    report,
                     config["formats"],
                 )
                 if stop():
                     raise store.Cancelled
-                self.scanned.emit(stop, watched)
-                self.updated.emit()
                 if config["meaning"] and not stop():
+                    self.scanned.emit(stop, watched)
+                    self.updated.emit()
                     try:
-                        self.model.fill(
-                            con, lambda: stop() or self.pending, self.status.emit
-                        )
+                        self.model.fill(con, lambda: stop() or self.pending, report)
                     except (OSError, ValueError, RuntimeError):
                         issues.append("Model unavailable. Reinstall in Settings.")
                 return watched, issues
@@ -255,6 +277,7 @@ class Engine(QObject):
 
     def start(self, task, message, restricted=False):
         self.restricted_job = restricted
+        self.model.reset_cache()
         self.busy = True
         self.cancel = threading.Event()
         stop = self.cancel.is_set
@@ -304,6 +327,7 @@ class Engine(QObject):
 
     def done(self, result):
         self.busy = False
+        self.model.reset_cache(self.visible)
         if self.closed:
             return
         if self.restricted_job:
@@ -454,8 +478,11 @@ class Engine(QObject):
 
     def invalidate(self):
         self.generation += 1
-        if self.future:
-            self.future.cancel()
+        self.settle.stop()
+        self.queued = None
+        for future in (self.future, self.refinement):
+            if future:
+                future.cancel()
 
     def find(self, q):
         self.invalidate()
@@ -474,16 +501,12 @@ class Engine(QObject):
         def run():
             try:
                 with closing(store.connect(db)) as con:
-                    try:
-                        hits = search(con, q, model, stopped)
-                    except (FilterError, sqlite3.Error, store.Cancelled):
-                        raise
-                    except Exception:
-                        if stopped() or model is None:
-                            raise
-                        self.status.emit("Using keywords · Check model in Settings")
-                        hits = search(con, q, None, stopped)
-                    if not stopped():
+                    deferred = []
+                    hits = search(con, q, model, stopped, defer=deferred.append)
+                if not stopped():
+                    if deferred:
+                        self.preview.emit(n, hits, deferred[0])
+                    else:
                         self.results.emit(n, hits)
             except FilterError as error:
                 self.search_error.emit(n, str(error))
@@ -494,6 +517,32 @@ class Engine(QObject):
                     )
 
         self.future = self.reader.submit(run)
+
+    def schedule_semantic(self, n, hits, candidates):
+        if n == self.generation and not self.closed:
+            self.queued = (n, self.db, candidates)
+            self.settle.start()
+
+    def run_semantic(self):
+        if not self.queued:
+            return
+        n, db, candidates = self.queued
+        self.queued = None
+
+        def stopped():
+            return n != self.generation or self.closed
+
+        def run():
+            try:
+                with closing(store.connect(db)) as con:
+                    hits = refine(con, candidates, self.model, stopped)
+            except Exception:
+                # Preserve the keyword results even if the optional model fails.
+                hits = None
+            if not stopped():
+                self.refined.emit(n, hits)
+
+        self.refinement = self.semantic.submit(run)
 
     def request_statistics(self):
         db = self.db
@@ -524,5 +573,6 @@ class Engine(QObject):
         self.invalidate()
         self.writer.shutdown(cancel_futures=True)
         self.reader.shutdown(cancel_futures=True)
+        self.semantic.shutdown(cancel_futures=True)
         self.sources.shutdown(cancel_futures=True)
         self.model.release()

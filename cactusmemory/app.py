@@ -88,7 +88,8 @@ def smoke(window, pdf, model, download=False):
     from PySide6.QtPdf import QPdfDocument
 
     from . import store
-    from .meaning import Model, tls_context
+    from .inference import DesktopModel
+    from .meaning import tls_context
     from .search import search
 
     if os.getenv("QT_QPA_PLATFORM") == "wayland":
@@ -129,8 +130,13 @@ def smoke(window, pdf, model, download=False):
         or doc.render(0, QSize(240, 320)).isNull()
     ):
         raise RuntimeError("PDF failed")
-    if model and Model(Path(model)).encode(["entropy"]).shape != (1, 384):
-        raise RuntimeError("E5 failed")
+    if model:
+        worker = DesktopModel(Path(model))
+        try:
+            if worker.encode(["entropy"]).shape != (1, 384):
+                raise RuntimeError("E5 failed")
+        finally:
+            worker.release()
     window.e.shutdown()
     print("CactusMemory smoke passed", flush=True)
 

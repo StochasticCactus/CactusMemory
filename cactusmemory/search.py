@@ -60,7 +60,9 @@ def paths(con, q, stop, limit, allowed):
     for path in candidates:
         if stop():
             raise Cancelled
-        value = path.lower() if path.isascii() else fold(path)
+        # Only directory queries need to normalize the full path.
+        part = path if "/" in q else path.rsplit("/", 1)[-1]
+        value = part.lower() if part.isascii() else fold(part)
         name = value.rsplit("/", 1)[-1]
         if not q or value == q or name == q:
             rank = 0
@@ -169,7 +171,102 @@ def lexical(con, q, filtered):
     ]
 
 
-def search(con, query, model=None, stop=lambda: False, limit=50):
+@dataclass
+class Candidates:
+    query: str
+    q: str
+    files: list
+    keys: list
+    spans: dict
+    allowed: set | None
+
+
+def group_hits(con, candidates, keys, stop, limit):
+    q, query = candidates.q, candidates.query
+    spans, files = candidates.spans, candidates.files
+    keywords = set(candidates.keys)
+    groups = {}
+    ids = list(dict.fromkeys(files + keys))
+    if not ids:
+        return []
+    placeholders = ",".join("?" for _ in ids)
+    rows = con.execute(
+        f"""SELECT p.path,f.fingerprint,title,body,start,end,page,cell,cell_id,context,p.id
+        FROM passages p JOIN files f ON f.path=p.path WHERE p.id IN ({placeholders})""",
+        tuple(map(int, ids)),
+    )
+    by_id = {row[-1]: row for row in rows}
+    for key in ids:
+        if stop():
+            raise Cancelled
+        row = by_id.get(key)
+        if not row:
+            continue
+        passage = Passage(*row[2:-1])
+        if span := spans.get(key):
+            last, end = span
+            chunks = con.execute(
+                """SELECT start,end,body FROM passages
+                WHERE path=? AND id BETWEEN ? AND ? ORDER BY id""",
+                (row[0], key, last),
+            )
+            # Preserve original case and accents in the displayed excerpt.
+            pieces = []
+            previous_end = 0
+            for a, b, body in chunks:
+                if pieces and a != previous_end:
+                    pieces.append("\n")
+                pieces.append(body)
+                previous_end = b
+            passage = replace(passage, end=end, body="".join(pieces))
+        match = "Keyword" if key in keywords else "Meaning"
+        if key in files:
+            match = "Path" if q else "Filter"
+        hit = Hit(Path(row[0]), row[1], passage, match=match, query=query.strip('"'))
+        if row[0] in groups:
+            groups[row[0]].more.append(hit)
+        elif len(groups) < limit:
+            groups[row[0]] = hit
+    return list(groups.values())
+
+
+def refine(con, candidates, model, stop, limit=50):
+    """Reuse the exact keyword ranking when the optional vector pass finishes."""
+    query, q, keys = candidates.query, candidates.q, candidates.keys
+    filtered = candidates.allowed is not None
+    con.set_progress_handler(lambda: int(stop()), 1500)
+    try:
+        if stop():
+            raise Cancelled
+        if filtered:
+            con.create_function("in_scope", 1, candidates.allowed.__contains__)
+            semantic = model.nearest(con, query, stop, filtered=True)
+        else:
+            semantic = model.nearest(con, query, stop)
+        if stop():
+            raise Cancelled
+        scores = {}
+        for ranking in [keys, semantic]:
+            for i, key in enumerate(ranking):
+                scores[key] = scores.get(key, 0) + 1 / (60 + i)
+        if " " not in q and re.search(r"[^\w\s]|_", q):
+            for key in keys:
+                scores[key] += 1
+        elif keys:
+            row = con.execute(
+                "SELECT title FROM terms WHERE rowid=?", (keys[0],)
+            ).fetchone()
+            if row and row[0] == q:
+                scores[keys[0]] += 1
+        keys = sorted(scores, key=scores.get, reverse=True)
+        return group_hits(con, candidates, keys, stop, limit)
+    finally:
+        con.set_progress_handler(None, 0)
+        if filtered:
+            con.create_function("in_scope", 1, None)
+
+
+def search(con, query, model=None, stop=lambda: False, limit=50, *, defer=None):
     parsed = parse(query)
     filtered = bool(parsed.excluded or parsed.rules)
     query = parsed.text
@@ -187,66 +284,12 @@ def search(con, query, model=None, stop=lambda: False, limit=50):
         files = list(paths(con, q, stop, limit, allowed))
         spans = phrases(con, q, stop, filtered) if strict else {}
         keys = list(spans) if strict else lexical(con, q, filtered) if q else []
-        keywords = set(keys)
+        candidates = Candidates(query, q, files, keys, spans, allowed)
         if model and q and not strict:
-            semantic = (
-                model.nearest(con, query, stop, filtered=True)
-                if filtered
-                else model.nearest(con, query, stop)
-            )
-            scores = {}
-            for ranking in [keys, semantic]:
-                for i, key in enumerate(ranking):
-                    scores[key] = scores.get(key, 0) + 1 / (60 + i)
-            if " " not in q and re.search(r"[^\w\s]|_", q):
-                for key in keys:
-                    scores[key] += 1
-            elif keys:
-                row = con.execute(
-                    "SELECT title FROM terms WHERE rowid=?", (keys[0],)
-                ).fetchone()
-                if row and row[0] == q:
-                    scores[keys[0]] += 1
-            keys = sorted(scores, key=scores.get, reverse=True)
-        groups = {}
-        for key in dict.fromkeys(files + keys):
-            if stop():
-                raise Cancelled
-            row = con.execute(
-                """SELECT p.path,f.fingerprint,title,body,start,end,page,cell,cell_id,context
-                FROM passages p JOIN files f ON f.path=p.path WHERE p.id=?""",
-                (int(key),),
-            ).fetchone()
-            if not row:
-                continue
-            passage = Passage(*row[2:])
-            if span := spans.get(key):
-                last, end = span
-                chunks = con.execute(
-                    """SELECT start,end,body FROM passages
-                    WHERE path=? AND id BETWEEN ? AND ? ORDER BY id""",
-                    (row[0], key, last),
-                )
-                # Preserve original case and accents in the displayed excerpt.
-                pieces = []
-                previous_end = 0
-                for a, b, body in chunks:
-                    if pieces and a != previous_end:
-                        pieces.append("\n")
-                    pieces.append(body)
-                    previous_end = b
-                passage = replace(passage, end=end, body="".join(pieces))
-            match = "Keyword" if key in keywords else "Meaning"
-            if key in files:
-                match = "Path" if q else "Filter"
-            hit = Hit(
-                Path(row[0]), row[1], passage, match=match, query=query.strip('"')
-            )
-            if row[0] in groups:
-                groups[row[0]].more.append(hit)
-            elif len(groups) < limit:
-                groups[row[0]] = hit
-        return list(groups.values())
+            if defer is None:
+                return refine(con, candidates, model, stop, limit)
+            defer(candidates)
+        return group_hits(con, candidates, keys, stop, limit)
     finally:
         con.set_progress_handler(None, 0)
         if filtered:

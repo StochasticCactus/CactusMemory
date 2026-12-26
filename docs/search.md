@@ -34,3 +34,9 @@ In a PDF, use Pages for thumbnails, the page number to jump, Citation to return,
 ## Understanding progress
 
 Settings reports files (including unreadable entries), passages, unique cached vectors, database size, model size, warnings and the last scan. Skipped counts regular files encountered but not selected. Unvisited folders are excluded from the count. The database size includes free SQLite pages and excludes temporary transaction files. Semantic progress covers unique vectors missing at the start of that pass. File warnings show up to 50 affected paths. Reconnect an offline folder and choose Refresh. If an original changes, refresh before opening the result again.
+
+## While a search is running
+
+With meaning search enabled, filenames and keyword matches appear first. **Checking meaning…** indicates that the app is still looking for related passages. A new query supersedes the old one. Selecting with the arrow keys, scrolling or opening a result stops the pending reranking so the selected source stays in place. To expand the current source, click **+N** or press Alt+Right. Quoted searches and filter-only searches skip the model.
+
+One local process loads E5 on demand. Turning off Search by meaning releases it. Hiding the window drops the temporary vector cache. Those actions leave the saved index and model files intact.

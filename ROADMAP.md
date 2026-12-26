@@ -1,5 +1,12 @@
 # Roadmap
 
+## 0.2.2 · Search responsiveness
+
+- [x] Return keyword and filename matches while meaning search runs independently.
+- [x] Bound vector reuse, isolate native inference and skip obsolete work.
+- [x] Render visible rows and test navigation during an outstanding search.
+- [ ] Compare with physical Fedora desktop input and a large real-world library.
+
 ## 0.2.1 · Phase 3 beta preparation
 
 - [x] Propose GPLv3, review direct dependencies and bundle available notices.

@@ -6,7 +6,7 @@ Install uv, obtain the project checkout and run `uv sync --locked` followed by `
 
 ## From a beta archive
 
-Compare the checksum with the release manifest before extracting. On Linux use `sha256sum CactusMemory-0.2.1-linux-x86_64.tar.gz`. On macOS use `shasum -a 256 CactusMemory-0.2.1-macOS-arm64.zip`. For a standalone checksum file, run `sha256sum -c CactusMemory-0.2.1-linux-x86_64.tar.gz.sha256` alongside the archive.
+Compare the checksum with the release manifest before extracting. On Linux use `sha256sum CactusMemory-0.2.2-linux-x86_64.tar.gz`. On macOS use `shasum -a 256 CactusMemory-0.2.2-macOS-arm64.zip`. For a standalone checksum file, run `sha256sum -c CactusMemory-0.2.2-linux-x86_64.tar.gz.sha256` alongside the archive.
 
 On Fedora, extract the directory and launch the executable inside it. Keep its runtime files together. Running `sh install.sh` in that folder places a launcher and icon in the user data directory and a link in `~/.local/bin`. If a desktop shortcut is easier, assign it to `cactusmemory --show` after installing.
 

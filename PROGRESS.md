@@ -1,4 +1,10 @@
-# Handoff · 25 December 2026
+# Handoff · 26 December 2026
+
+## 0.2.2 · Search responsiveness
+
+The desktop now returns keyword results first. When typing pauses, a separate queue computes the hybrid ranking using those same candidates. One local child process handles E5 startup and inference for both indexing and queries. Turning meaning search off or leaving it idle releases the worker. Unfiltered searches can reuse up to 80 MiB of packed vector data. The engine drops it on writes, profile changes and hide. Filtered searches and larger indexes stream from SQLite.
+
+On Debian x86-64 with offscreen Qt, 41 tests passed with the pinned E5 model. Ruff checks and the local packaged smoke test passed. See [measurements](docs/verification.md#search-responsiveness-in-022) for timing, synthetic data and limits. Still check actual desktop typing under load on Fedora. No user documents or search logs were used.
 
 ## 0.2.1 · Beta preparation
 

@@ -273,7 +273,7 @@ class Model:
                 f"Search by meaning · {100 * total // max(1, remaining)}% · {total} passages"
             )
 
-    def nearest(self, con, query, stop, filtered=False):
+    def batches(self, con, stop, filtered):
         import numpy as np
 
         rows = con.execute(
@@ -282,27 +282,39 @@ class Model:
             + (" AND in_scope(p.path)" if filtered else ""),
             (REV,),
         )
-        if not (batch := rows.fetchmany(2048)):
-            return []
-        vec = self.encode([query], query=True)[0]
-        best = []
-        while batch:
+        while batch := rows.fetchmany(2048):
             if stop():
                 raise Cancelled
+            ids = np.fromiter(
+                (row[0] for row in batch), dtype=np.int64, count=len(batch)
+            )
             matrix = np.frombuffer(b"".join(r[1] for r in batch), dtype="<f2").reshape(
                 len(batch), -1
             )
+            yield ids, matrix
+
+    def nearest(self, con, query, stop, filtered=False):
+        import numpy as np
+
+        vec = None
+        best = []
+        for ids, matrix in self.batches(con, stop, filtered):
+            if stop():
+                raise Cancelled
+            if vec is None:
+                vec = self.encode([query], query=True)[0]
+                if stop():
+                    raise Cancelled
             scores = np.einsum("ij,j->i", matrix, vec, dtype=np.float32)
-            n = min(len(batch), 100)
+            n = min(len(ids), 100)
             best = heapq.nlargest(
                 100,
                 best
                 + [
-                    (float(scores[i]), -batch[i][0])
+                    (float(scores[i]), -int(ids[i]))
                     for i in np.argpartition(scores, -n)[-n:]
                 ],
             )
-            batch = rows.fetchmany(2048)
         if not best or best[0][0] < MIN_BEST:
             return []
         cutoff = max(MIN_NEIGHBOR, best[0][0] - 0.06)

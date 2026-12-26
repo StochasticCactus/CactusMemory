@@ -45,7 +45,11 @@ def test_return_state(desktop, qtbot):
     qtbot.keyClick(w.dialog, Qt.Key_Escape)
     assert w.list.currentRow() == 9 and w.field.text() == "entropy"
     assert w.list.verticalScrollBar().value() == scroll
-    qtbot.mouseClick(w.previous.button, Qt.LeftButton)
+    button, _ = w.list.itemDelegate().actions(
+        w.list.visualItemRect(w.list.currentItem()),
+        w.list.currentItem().data(Qt.UserRole),
+    )
+    qtbot.mouseClick(w.list.viewport(), Qt.LeftButton, pos=button.center())
     assert w.dialog
     w.dialog.reject()
     w.activateWindow()
@@ -344,3 +348,111 @@ def test_formats_stats_and_bad_filter(desktop, qtbot):
     w.field.setText("after:invalid")
     qtbot.waitUntil(lambda: "YYYY" in w.message.text())
     assert not w.pending
+
+
+def test_keyword_search_overtakes_stalled_inference(desktop, qtbot, monkeypatch):
+    from threading import Event
+
+    w, _ = desktop
+    w.e.save(meaning=True)
+    entered, release = Event(), Event()
+    calls = []
+
+    def blocked(con, query, stop, **kwargs):
+        calls.append(query)
+        entered.set()
+        release.wait(8)
+        return []
+
+    monkeypatch.setattr(w.e.model, "nearest", blocked)
+    w.field.setText("entropy")
+    try:
+        qtbot.waitUntil(entered.is_set)
+        assert w.list.count() == 13 and w.refining
+        w.field.setText("integrate_simpson")
+        qtbot.waitUntil(lambda: w.list.count() == 1)
+        assert w.list.currentItem().data(Qt.UserRole).path.name == "impl.py"
+        w.field.setText('"star_flux"')
+        qtbot.waitUntil(lambda: w.list.count() == 1 and not w.refining)
+        assert w.list.currentItem().data(Qt.UserRole).path.name == "lab.ipynb"
+    finally:
+        release.set()
+    qtbot.waitUntil(w.e.refinement.done)
+    assert calls == ["entropy"]
+    assert w.list.currentItem().data(Qt.UserRole).path.name == "lab.ipynb"
+
+
+def test_refinement_and_expansion_preserve_selection(desktop, qtbot, monkeypatch):
+    w, _ = desktop
+    w.e.save(meaning=True)
+    calls = []
+
+    def nearest(con, query, stop):
+        calls.append(query)
+        return [
+            con.execute(
+                "SELECT id FROM passages WHERE path LIKE '%/impl.py'"
+            ).fetchone()[0]
+        ]
+
+    monkeypatch.setattr(w.e.model, "nearest", nearest)
+    w.field.setText("unknownword")
+    qtbot.waitUntil(lambda: w.list.count() == 1)
+    assert w.list.currentItem().data(Qt.UserRole).match == "Meaning"
+    w.field.setText("entropy")
+    qtbot.waitUntil(lambda: w.list.count() == 13)
+    item = next(
+        w.list.item(i) for i in range(13) if w.list.item(i).data(Qt.UserRole).more
+    )
+    w.list.scrollToItem(item)
+    _, extra = w.list.itemDelegate().actions(
+        w.list.visualItemRect(item), item.data(Qt.UserRole)
+    )
+    qtbot.mouseClick(w.list.viewport(), Qt.LeftButton, pos=extra.center())
+    assert w.list.count() == 14 and w.dialog is None
+    assert w.list.currentItem() is item and not w.refining
+    assert not w.e.settle.isActive() and calls == ["unknownword"]
+
+
+def test_cached_vectors_drop_on_clear_and_bypass_filters(desktop, qtbot, monkeypatch):
+    import numpy as np
+
+    from cactusmemory import inference
+
+    w, _ = desktop
+    e = w.e
+    m = e.model
+    monkeypatch.setattr(
+        m,
+        "encode",
+        lambda texts, query=False: np.ones((len(texts), 384), dtype="float32"),
+    )
+    with store.connect(e.db) as con:
+        m.fill(con, lambda: False, lambda _: None)
+        assert search(con, "nonsense", m)
+        assert m.cache
+        assert all(h.path.suffix == ".py" for h in search(con, "ext:py nonsense", m))
+        old = m.cache
+        monkeypatch.setattr(inference, "CACHE_LIMIT", 0)
+        m.reset_cache(True)
+        assert search(con, "nonsense", m)
+        assert not m.cache
+        m.cache = old
+    e.clear()
+    assert not m.cache
+    qtbot.waitUntil(lambda: not e.busy)
+    with store.connect(e.db) as con:
+        assert not search(con, "nonsense", m)
+
+
+def test_model_failure_keeps_keyword_hits(desktop, qtbot, monkeypatch):
+    w, _ = desktop
+
+    def fail(*args):
+        raise ValueError("unavailable")
+
+    monkeypatch.setattr(w.e.model, "nearest", fail)
+    w.e.save(meaning=True)
+    w.field.setText("entropy")
+    qtbot.waitUntil(lambda: "Using keywords" in w.note)
+    assert not w.refining and w.list.count() == 13
