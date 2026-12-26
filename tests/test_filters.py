@@ -95,3 +95,28 @@ def test_extra_formats_are_opt_in_and_read_only(tmp_path):
         assert len(search(con, "type:gromacs")) == 4
         store.prune(con, [str(root)], [], formats=[])
         assert not search(con, "entropy")
+
+
+def test_common_term_filter_uses_one_ranked_scan(tmp_path):
+    from cactusmemory.extract import Passage
+
+    db = tmp_path / "index"
+    store.init(db)
+    with store.connect(db) as con:
+        for path in ["/archive/log.txt", "/active/log.txt"]:
+            con.execute(
+                "INSERT INTO files VALUES(?,?,?,?,?,?)", (path, "/", "test", "", "", "")
+            )
+            for line in range(1, 1501):
+                store.insert(con, path, Passage("Log", "entropy", line, line))
+        # Bound VM work instead of asserting wall time on shared CI machines.
+        checks = 0
+
+        def stop():
+            nonlocal checks
+            checks += 1
+            return checks > 3000
+
+        hits = search(con, "path:active entropy", stop=stop)
+        assert len(hits) == 1 and hits[0].path.parent.name == "active"
+        assert len(hits[0].more) == 299

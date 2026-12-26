@@ -127,8 +127,10 @@ def phrases(con, q, stop, filtered):
 
 
 def lexical(con, q, filtered):
+    # Unary + keeps SQLite from driving the FTS scan with individual row IDs.
+    # Rank once and test membership before LIMIT, even for very common terms.
     condition = (
-        " AND rowid IN (SELECT id FROM passages WHERE in_scope(path))"
+        " AND +rowid IN (SELECT id FROM passages WHERE in_scope(path))"
         if filtered
         else ""
     )
