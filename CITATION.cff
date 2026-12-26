@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use CactusMemory in your research, please cite the software and the version you used."
+title: CactusMemory
+type: software
+authors:
+  - name: "CactusMemory contributors"
+version: "0.2.1"
+license: GPL-3.0-only
+repository-code: "https://github.com/StochasticCactus/CactusMemory"
+abstract: "Local desktop search for scientific literature, notebooks, simulation inputs and source code on Linux and macOS."
+keywords:
+  - scientific computing
+  - desktop search
+  - information retrieval
