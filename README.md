@@ -4,13 +4,18 @@
 
 ![CactusMemory showing four sample sources for entropy](docs/screens/search-732.png)
 
-## Try it
+## Install with pip
 
-With [uv](https://docs.astral.sh/uv/) installed, run this command from the project directory.
+In a **Python 3.12** environment on Linux x86-64 or Apple silicon macOS, install the current GitHub version and start the app.
 
 ```sh
-uv run --locked cactusmemory
+python -m pip install https://github.com/StochasticCactus/CactusMemory/archive/refs/heads/main.zip
+cactusmemory
 ```
+
+The command works without a local checkout or installer script. [Create a Conda environment or update an existing installation](docs/wiki/Installation.md).
+
+## Try it
 
 Choose **Try sample library** and search for `entropy`. Select a result with the arrow keys and press Enter. Escape returns to the same result. Use **Settings → My library** to switch back, then select your own folders.
 
@@ -29,7 +34,7 @@ Open the [wiki](docs/wiki/Home.md) for setup and troubleshooting, or read the [s
 The beta targets **Linux x86-64** and **Apple silicon macOS**. Check [release status](PROGRESS.md) before downloading a build. The macOS app has no Developer ID signature or notarization.
 
 - On Linux, extract the whole archive into a permanent folder. Run the executable inside it. To install a desktop entry and command, run `sh install.sh` there.
-- On macOS, extract the ZIP and open CactusMemory.app. If Gatekeeper blocks it, use the source instructions above.
+- On macOS, extract the ZIP and open CactusMemory.app. If Gatekeeper blocks it, use pip as shown above.
 - When updating, first choose **Settings → Quit CactusMemory**. Extract into a fresh folder. The profile is stored separately. Rerun the Linux installer to update your launcher.
 
 ## What stays local
