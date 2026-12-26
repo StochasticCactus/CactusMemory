@@ -1,5 +1,6 @@
 import subprocess
 import sys
+import time
 from threading import Event
 
 from PySide6.QtCore import QPointF, Qt, QUrl
@@ -34,6 +35,9 @@ def context(hit, stop):
     def excerpt(lines):
         result = []
         for i, line in enumerate(lines, 1):
+            if i % 8192 == 0:
+                # Yield the GIL to Qt callbacks during long runs of cached reads.
+                time.sleep(0.001)
             if stop():
                 return None
             if i > p.end + 200:

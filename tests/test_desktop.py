@@ -250,3 +250,20 @@ def test_failed_clear_blocks_search_and_retries_on_restart(desktop, qtbot, monke
             assert not search(con, "entropy")
     finally:
         other.shutdown()
+
+
+def test_large_source_excerpt(tmp_path):
+    from cactusmemory.extract import Passage
+    from cactusmemory.reader import context
+    from cactusmemory.search import Hit
+
+    path = tmp_path / "wide.txt"
+    path.write_text("before\n" * 20000 + "x" * 50000 + "needle\nafter")
+    p = Passage("wide", "needle", 20001, 20001)
+    hit = Hit(path, store.fingerprint(path), p)
+    text, first = context(hit, lambda: False)
+    assert first == 19801
+    assert len(text.splitlines()) == 202
+    assert "20001  …" in text and "needle" in text
+    assert len(text) < 10000
+    assert context(hit, lambda: True) is None
