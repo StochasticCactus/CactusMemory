@@ -9,11 +9,11 @@ Debian 13, AMD EPYC 9V74 virtual CPU, about 9.7 GiB visible RAM, Python 3.12.16,
 | FTS5 | 2.70 s | 28.8 MiB | 31.34 MiB | 8.73 ms | 9.44 ms |
 | FTS5 + real E5 | 550.68 s total | 1,163.4 MiB | 138.04 MiB | 319.29 ms | 356.03 ms |
 
-Run `CACTUS_TEST_MODEL=/path/to/e5 TOKENIZERS_PARALLELISM=false OPENBLAS_NUM_THREADS=1 uv run python scripts/benchmark.py`. The benchmark inserts 1,000 simulated books of 100 short, distinct passages each. It measures retrieval and grouping after four warm-ups over 40 queries, nearest-rank p95. It excludes file parsing and the separately installed weights. Vector construction took 547.98 s including 1.76 s for verification and model initialization. Steady RSS after hybrid search was 856 MiB. The run started before the code-symbol refinement, which concerns code passages. The corpus contains no source code. Longer passages and different machines will change the cost. Batched exact vector search met the latency target on this workload.
+Run `CACTUS_TEST_MODEL=/path/to/e5 TOKENIZERS_PARALLELISM=false OPENBLAS_NUM_THREADS=1 python scripts/benchmark.py`. The benchmark inserts 1,000 simulated books of 100 short, distinct passages each. It measures retrieval and grouping after four warm-ups over 40 queries, nearest-rank p95. It excludes file parsing and the separately installed weights. Vector construction took 547.98 s including 1.76 s for verification and model initialization. Steady RSS after hybrid search was 856 MiB. The run started before the code-symbol refinement, which concerns code passages. The corpus contains no source code. Longer passages and different machines will change the cost. Batched exact vector search met the latency target on this workload.
 
 ### Relevance
 
-`CACTUS_TEST_MODEL=/path/to/e5 QT_QPA_PLATFORM=offscreen uv run pytest -s tests/test_relevance.py` uses 16 hand-written documents and 12 labeled queries. The development set helped tune weighting. It cannot establish expected accuracy on another library. The test blocks Python socket connections and DNS during inference and retrieval. This is not a system-wide network trace.
+`CACTUS_TEST_MODEL=/path/to/e5 QT_QPA_PLATFORM=offscreen python -m pytest -s tests/test_relevance.py` uses 16 hand-written documents and 12 labeled queries. The development set helped tune weighting. It cannot establish expected accuracy on another library. The test blocks Python socket connections and DNS during inference and retrieval. This is not a system-wide network trace.
 
 | Query | Keyword rank within five | Hybrid rank within five |
 | --- | ---: | ---: |
@@ -35,7 +35,7 @@ The original hybrid run missed both curve queries. Averaging source embeddings w
 
 ### Desktop process
 
-Run `QT_QPA_PLATFORM=offscreen uv run python scripts/resources.py`. The Qt process indexed 1,500 Markdown files with 15,000 passages in keyword mode. CPU percentage is relative to one logical core. Active memory is peak RSS sampled during each phase. Hidden samples use the event loop without a polling sampler.
+Run `QT_QPA_PLATFORM=offscreen python scripts/resources.py`. The Qt process indexed 1,500 Markdown files with 15,000 passages in keyword mode. CPU percentage is relative to one logical core. Active memory is peak RSS sampled during each phase. Hidden samples use the event loop without a polling sampler.
 
 | Phase | Process CPU | RSS |
 | --- | ---: | ---: |
@@ -52,15 +52,15 @@ Each hidden interval lasted ten seconds after a one-second settle. Neither trigg
 
 ## Reproduce the desktop checks
 
-- Run `QT_QPA_PLATFORM=offscreen uv run python scripts/qa.py` in a disposable checkout to regenerate the six captures. They show a clean profile, real sample search and a read-only cell at widths 490 and 732. They contain synthetic temporary paths. Inspect window anchoring, clipping and focus at both widths.
-- Run `uv run python scripts/build.py` with the model variable set, then start the packaged executable from a new OS profile. The scripted smoke uses a temporary profile, indexes text and PDF fixtures, populates a result, renders a PDF page and checks real E5 output dimensions. A missing optional TIFF plugin dependency was reported by PyInstaller on this machine. TIFF is outside the supported formats.
-- On Linux with Xvfb, xdotool and xmessage, run `xvfb-run -a env QT_QPA_PLATFORM=xcb uv run python scripts/check_x11.py` on a disposable display. The check uses another process, rebinds the key, exercises a conflict and releases it. The local sandbox denied Unix sockets, so this check requires a different host.
+- Run `QT_QPA_PLATFORM=offscreen python scripts/qa.py` in a disposable checkout to regenerate the six captures. They show a clean profile, real sample search and a read-only cell at widths 490 and 732. They contain synthetic temporary paths. Inspect window anchoring, clipping and focus at both widths.
+- Run `python scripts/build.py` with the model variable set, then start the packaged executable from a new OS profile. The scripted smoke uses a temporary profile, indexes text and PDF fixtures, populates a result, renders a PDF page and checks real E5 output dimensions. A missing optional TIFF plugin dependency was reported by PyInstaller on this machine. TIFF is outside the supported formats.
+- On Linux with Xvfb, xdotool and xmessage, run `xvfb-run -a env QT_QPA_PLATFORM=xcb python scripts/check_x11.py` on a disposable display. The check uses another process, rebinds the key, exercises a conflict and releases it. The local sandbox denied Unix sockets, so this check requires a different host.
 - On real X11, Wayland and macOS desktops register a free modified key, focus another app, invoke it, reassign and remove it. Check a conflict, portal denial and persistence after restart. Verify a second launcher invocation activates the first window. Confirm Quit releases the key and stops all workers. Check dark mode, high contrast, increased scaling, reduced transparency, multiple displays and previous-app focus.
 - With a temporary folder, edit while hidden in both modes and inspect the index before reopening. Repeat through suspend and reconnection of a drive. Automated tests cover hidden edits, interruption, simulated missing mounts and shortcut failure. They do not substitute for a physical drive or real desktop session.
 
 ## Phase 1 verification for 0.1.2
 
-Run `QT_QPA_PLATFORM=offscreen CACTUS_TEST_MODEL=/path/to/e5 uv run --locked pytest -qs`. The real-model test reports scores on synthetic queries only. With the pinned E5 revision, the five unrelated topics had best cosine similarities of 0.7662–0.8150. The curve examples scored 0.8294 and 0.8330 for the intended document. Require a top score of 0.818 before using semantic candidates, then keep scores of at least 0.800 and within 0.06 of the best. Lexical and path results remain available independently. Hybrid retrieval kept 12/12 top-five hits on the small development set and rejected all five unrelated topics. These examples informed the cutoff. Different collections can produce false positives or lose weaker matches.
+Run `QT_QPA_PLATFORM=offscreen CACTUS_TEST_MODEL=/path/to/e5 python -m pytest -qs`. The real-model test reports scores on synthetic queries only. With the pinned E5 revision, the five unrelated topics had best cosine similarities of 0.7662–0.8150. The curve examples scored 0.8294 and 0.8330 for the intended document. Require a top score of 0.818 before using semantic candidates, then keep scores of at least 0.800 and within 0.06 of the best. Lexical and path results remain available independently. Hybrid retrieval kept 12/12 top-five hits on the small development set and rejected all five unrelated topics. These examples informed the cutoff. Different collections can produce false positives or lose weaker matches.
 
 The performance table above predates these changes. Filename lookup scans the file list. Quoted phrases stream indexed chunks in order with a bounded carry across adjacent chunks in the same page or notebook cell. This prioritizes finding split phrases and can take longer than ordinary FTS queries. The reader loads PDFs and extracts text off the GUI thread. Context is limited to 200 surrounding lines per side and up to 2,000 source characters per displayed line.
 
@@ -70,7 +70,7 @@ For a local reader stress check on Fedora 45 with offscreen Qt 6.12.1 and Python
 
 ## Phase 2 observations
 
-On Debian x86-64, AMD EPYC 9V74 virtual CPU, Python 3.12.16, `uv run --locked python scripts/benchmark.py` built 100,000 synthetic keyword passages in 3.25 seconds. The SQLite index used 31.34 MiB. Peak RSS was 34.2 MiB. The 40 warm queries measured 8.68 ms median and 9.05 ms p95. This rerun covered keyword retrieval only.
+On Debian x86-64, AMD EPYC 9V74 virtual CPU, Python 3.12.16, the benchmark in `scripts/benchmark.py` built 100,000 synthetic keyword passages in 3.25 seconds. The SQLite index used 31.34 MiB. Peak RSS was 34.2 MiB. The 40 warm queries measured 8.68 ms median and 9.05 ms p95. This rerun covered keyword retrieval only.
 
 With verified E5, the original 12 queries retained 5/12 keyword and 12/12 hybrid top-five hits. The separate lab fixture in tests/test_relevance.py contains 12 files, 14 labeled searches and three empty-result checks. Keyword and hybrid both ranked all 14 targets first. Most lab cases test exact terms and filtering, so they measure query behavior on this fixture and cannot predict accuracy for new semantic queries.
 
@@ -78,7 +78,7 @@ A second synthetic stress test used 1,000 source files with 100 passages each, a
 
 ## Search responsiveness in 0.2.2
 
-Run `QT_QPA_PLATFORM=offscreen TOKENIZERS_PARALLELISM=false CACTUS_TEST_MODEL=$PWD/build-model uv run --locked python scripts/responsiveness.py` from the project directory. This uses 10,000 synthetic paths with accented directories, ten short passages per file, and a real E5 query encoder. Passage vectors are zero-filled to exercise scanning and grouping without a long embedding build. For retrieval accuracy, run tests/test_relevance.py separately.
+Run `QT_QPA_PLATFORM=offscreen TOKENIZERS_PARALLELISM=false CACTUS_TEST_MODEL=$PWD/build-model python scripts/responsiveness.py` from the project directory. This uses 10,000 synthetic paths with accented directories, ten short passages per file, and a real E5 query encoder. Passage vectors are zero-filled to exercise scanning and grouping without a long embedding build. For retrieval accuracy, run tests/test_relevance.py separately.
 
 | Elapsed milliseconds from a programmatic field edit | 0.2.1 | 0.2.2 |
 | --- | ---: | ---: |

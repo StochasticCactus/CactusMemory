@@ -1,3 +1,3 @@
-include CITATION.cff THIRD_PARTY.md uv.lock
+include CITATION.cff THIRD_PARTY.md requirements-dev.txt PRIVACY.md CONTRIBUTING.md SECURITY.md
 include licenses/*.txt
 include scripts/notices.py scripts/package.py

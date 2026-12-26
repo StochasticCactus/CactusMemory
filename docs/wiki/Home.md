@@ -1,5 +1,7 @@
 # CactusMemory wiki
 
+**CactusMemory comes with ABSOLUTELY NO WARRANTY, to the extent permitted by applicable law.** See [GPLv3 sections 15–17](../../LICENSE).
+
 Start with a single folder or use the isolated sample library. The field at the top accepts search terms and [filters](../search.md). Select **+N** for additional passages in the same source.
 
 | Task | Guide |
@@ -10,6 +12,7 @@ Start with a single folder or use the isolated sample library. The field at the 
 | Find a PDF passage or open an external editor | [Reader](../search.md#reading-and-opening) |
 | Manage exclusions, the model and shortcuts | [Settings and troubleshooting](Settings.md) |
 | Check a build or reproduce a measurement | [Verification](../verification.md) |
+| Protect personal data and remove cached content | [Privacy and the LGPD](../../PRIVACY.md) |
 | Report an issue without sharing research data | [Contributing](../../CONTRIBUTING.md) |
 
 ## Keyboard controls
