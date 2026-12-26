@@ -267,3 +267,80 @@ def test_large_source_excerpt(tmp_path):
     assert "20001  …" in text and "needle" in text
     assert len(text) < 10000
     assert context(hit, lambda: True) is None
+
+
+def test_pdf_navigation_find_and_resume(desktop, qtbot):
+    w, _ = desktop
+    w.field.setText(f'type:pdf "{QUOTE}"')
+    qtbot.waitUntil(lambda: w.list.count() == 1)
+    w.open_hit()
+    qtbot.waitUntil(lambda: hasattr(w.dialog, "view"))
+    panel = w.dialog.pdf
+    assert panel.nav.currentPage() == 2
+    qtbot.waitUntil(lambda: panel.matches.count() == 1)
+    assert panel.matches.resultAtIndex(0).page() == 2
+    panel.show_pages(True)
+    assert panel.thumbs.model().rowCount() == 4
+    panel.text_mode(True)
+    assert QUOTE in panel.text.toPlainText() and panel.text.isReadOnly()
+    panel.text_mode(False)
+    panel.field.setText("entropy")
+    qtbot.waitUntil(lambda: panel.matches.count() == 2)
+    panel.step(1)
+    assert panel.nav.currentPage() == 3 and panel.page.value() == 4
+    panel.step(-1)
+    assert panel.nav.currentPage() == 0
+    panel.page.setValue(2)
+    assert panel.nav.currentPage() == 1
+    panel.zoom(1.25)
+    assert panel.view.zoomFactor() > 1
+    w.dialog.reject()
+    assert list(w.e.config["positions"].values()) == [1]
+    w.open_hit()
+    qtbot.waitUntil(lambda: hasattr(w.dialog, "view"))
+    assert w.dialog.pdf.nav.currentPage() == 2
+    w.dialog.reject()
+
+
+def test_external_open_rechecks_identity(desktop, qtbot, monkeypatch):
+    from cactusmemory import reader
+
+    w, root = desktop
+    opened = []
+    monkeypatch.setattr(
+        reader.QDesktopServices,
+        "openUrl",
+        lambda url: opened.append(url.toLocalFile()) or True,
+    )
+    w.field.setText("lang:python integrate_simpson")
+    qtbot.waitUntil(lambda: w.list.count() == 1)
+    w.open_hit()
+    qtbot.waitUntil(lambda: w.dialog.actions.isEnabled())
+    w.dialog.menu.actions()[2].trigger()
+    path = root / "impl.py"
+    assert opened == [str(path)]
+    path.write_text("changed")
+    w.dialog.external()
+    assert len(opened) == 1 and "changed" in w.dialog.note.text()
+    w.dialog.reject()
+
+
+def test_formats_stats_and_bad_filter(desktop, qtbot):
+    w, root = desktop
+    dlg = Settings(w)
+    dlg.show()
+    qtbot.waitUntil(lambda: "Last scan" in dlg.stats.text())
+    assert "vectors" in dlg.stats.text() and "warnings" in dlg.stats.text()
+    w.e.apply(paused=True)
+    root.rename(root.with_name("gone"))
+    dlg.formats["Python"].setChecked(False)
+    dlg.apply_formats.click()
+    qtbot.waitUntil(lambda: not w.e.busy)
+    assert "Python" not in w.e.config["formats"]
+    with store.connect(w.e.db) as con:
+        assert not search(con, "integrate_simpson")
+        assert search(con, "entropy")
+    dlg.reject()
+    w.field.setText("after:invalid")
+    qtbot.waitUntil(lambda: "YYYY" in w.message.text())
+    assert not w.pending

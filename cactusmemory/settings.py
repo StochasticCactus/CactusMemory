@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFileDialog,
+    QGridLayout,
     QHBoxLayout,
     QKeySequenceEdit,
     QLabel,
@@ -20,6 +21,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from .extract import FORMATS
 
 
 class Settings(QDialog):
@@ -75,6 +78,9 @@ class Settings(QDialog):
         button(h, "Forget folder", self.forget)
         self.sample = button(h, "", lambda: win.switch(not cfg["sample"]))
         self.patterns = QLineEdit(", ".join(cfg["patterns"]))
+        self.patterns.setStyleSheet(
+            "font-size:14px; padding:4px; background:palette(base); border:1px solid palette(midlight); border-radius:5px"
+        )
         self.patterns.setPlaceholderText("Exclude patterns, e.g. drafts/, *.tmp.md")
         h = row()
         h.addWidget(self.patterns)
@@ -90,7 +96,26 @@ class Settings(QDialog):
         button(h, "Clear index", self.clear)
         self.status = label(win.note)
         e.status.connect(self.index_status)
+        self.stats = label("")
+        e.statistics.connect(self.show_statistics)
+        e.updated.connect(self.refresh_statistics)
+        e.restricted.connect(self.stats.clear)
+        self.refresh_statistics()
         self.issues = label("")
+        self.issues.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        label(
+            "File formats · Unchecking a format removes its cached results from both libraries when applied."
+        )
+        grid = QGridLayout()
+        v.addLayout(grid)
+        self.formats = {}
+        for i, (name, extensions) in enumerate(FORMATS.items()):
+            box = QCheckBox(name)
+            box.setToolTip(extensions)
+            box.setChecked(name in cfg["formats"])
+            grid.addWidget(box, i // 3, i % 3)
+            self.formats[name] = box
+        self.apply_formats = button(row(), "Apply formats", self.select_formats)
         label(
             "Global shortcut · Choose a modifier and a letter, digit or space. Avoid input source and accessibility shortcuts."
         )
@@ -135,6 +160,19 @@ class Settings(QDialog):
         e.changed.connect(self.update_state)
         e.install_changed.connect(self.sync_model)
         self.update_state()
+
+    def select_formats(self):
+        self.e.apply(
+            formats=[name for name, box in self.formats.items() if box.isChecked()]
+        )
+
+    def refresh_statistics(self):
+        if not self.e.closed and not self.e.restricting and not self.e.policy_failed:
+            self.e.request_statistics()
+
+    def show_statistics(self, db, summary):
+        if db == self.e.db and not self.e.restricting and not self.e.policy_failed:
+            self.stats.setText(summary)
 
     def register(self):
         if not self.key.keySequence().isEmpty():

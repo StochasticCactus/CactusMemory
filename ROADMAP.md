@@ -1,5 +1,13 @@
 # Roadmap
 
+## 0.2.0 · Phase 2
+
+- [x] Combine file, path, language, code, modification date and exclusion filters before ranking.
+- [x] Add per-format controls, scan statistics, actionable errors and opt-in scientific and document readers.
+- [x] Add clipboard and external app actions, PDF find, highlighting, thumbnails, page navigation, zoom and resume.
+- [x] Expand bilingual and scientific retrieval checks. See the [search guide](docs/search.md).
+- [ ] Check editor and viewer handoffs on physical Linux and macOS desktops.
+
 ## 0.1.2 · Reliability
 
 - [x] Prioritize file names and paths. Match quoted phrases across line and chunk breaks.

@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import sqlite3
 import threading
 import time
 from collections import deque
@@ -11,7 +12,9 @@ from contextlib import closing
 from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer, Signal
 
 from . import store
-from .meaning import InstallProgress, Model, install, install_error
+from .extract import DEFAULT_FORMATS
+from .filters import FilterError
+from .meaning import FILES, InstallProgress, Model, install, install_error
 from .search import search
 
 
@@ -53,6 +56,8 @@ def sample(base):
 class Engine(QObject):
     status = Signal(str)
     results = Signal(int, object)
+    search_error = Signal(int, str)
+    statistics = Signal(object, str)
     loaded = Signal(object, object)
     finished = Signal(object)
     changed = Signal()
@@ -75,6 +80,7 @@ class Engine(QObject):
             paused=False,
             pending_clear=[],
             patterns=[],
+            formats=list(DEFAULT_FORMATS),
             meaning=False,
             shortcut="",
         )
@@ -111,7 +117,11 @@ class Engine(QObject):
         self.policy_failed = False
         for name in ("library.db", "sample.db"):
             store.init(base / name)
-        if self.config["patterns"] or self.config.get("prune_pending"):
+        if (
+            self.config["patterns"]
+            or self.config.get("prune_pending")
+            or set(self.config["formats"]) != set(DEFAULT_FORMATS)
+        ):
             self.enforce_policy()
 
     @property
@@ -154,11 +164,12 @@ class Engine(QObject):
         self.debounce.stop()
 
     def apply(self, **changes):
-        if "patterns" in changes:
+        if "patterns" in changes or "formats" in changes:
             changes["prune_pending"] = True
+            changes["positions"] = {}
         if changes:
             self.save(**changes)
-        if "patterns" in changes:
+        if "patterns" in changes or "formats" in changes:
             self.enforce_policy()
         self.unwatch()
         if not self.installing:
@@ -180,6 +191,7 @@ class Engine(QObject):
     def enforce_policy(self):
         self.restrict()
         patterns = self.config["patterns"]
+        formats = self.config["formats"]
         roots = self.config["roots"]
         pending_clear = self.config["pending_clear"]
 
@@ -192,7 +204,7 @@ class Engine(QObject):
                     if name in pending_clear:
                         store.forget(con)
                     else:
-                        store.prune(con, selected, patterns)
+                        store.prune(con, selected, patterns, formats)
             return set(), []
 
         self.when_idle(
@@ -218,7 +230,12 @@ class Engine(QObject):
                     if row[0] not in roots:
                         store.forget(con, row[0])
                 watched, issues = store.reconcile(
-                    con, roots, config["patterns"], stop, self.status.emit
+                    con,
+                    roots,
+                    config["patterns"],
+                    stop,
+                    self.status.emit,
+                    config["formats"],
                 )
                 if stop():
                     raise store.Cancelled
@@ -262,14 +279,17 @@ class Engine(QObject):
                         else install_error(exc, local=self.install_source is not None)
                     )
                     return
-                self.finished.emit(
-                    (
-                        set(),
-                        [
-                            "Could not complete the operation. Check access, disk space and model files."
-                        ],
-                    )
-                )
+                if isinstance(exc, PermissionError):
+                    reason = "Access denied. Check folder and profile permissions."
+                elif getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL:
+                    reason = "Index storage is full. Free space and refresh."
+                elif isinstance(exc, sqlite3.Error):
+                    reason = "Cannot update the index. Check disk access and restart."
+                elif isinstance(exc, ValueError):
+                    reason = "Check your exclusion patterns and apply them again."
+                else:
+                    reason = "Index update failed. Check access and disk space, then refresh."
+                self.finished.emit((set(), [reason]))
 
         self.writer.submit(run)
 
@@ -339,10 +359,13 @@ class Engine(QObject):
         self.restrict()
         if root:
             self.save(
-                roots=[p for p in self.config["roots"] if p != root], prune_pending=True
+                positions={},
+                roots=[p for p in self.config["roots"] if p != root],
+                prune_pending=True,
             )
         else:
             self.save(
+                positions={},
                 paused=True,
                 pending_clear=[*self.config["pending_clear"], db.name],
                 prune_pending=True,
@@ -449,22 +472,49 @@ class Engine(QObject):
             return n != self.generation or self.closed
 
         def run():
-            with closing(store.connect(db)) as con:
-                try:
+            try:
+                with closing(store.connect(db)) as con:
                     try:
                         hits = search(con, q, model, stopped)
+                    except (FilterError, sqlite3.Error, store.Cancelled):
+                        raise
                     except Exception:
-                        if stopped():
-                            return
+                        if stopped() or model is None:
+                            raise
                         self.status.emit("Using keywords · Check model in Settings")
                         hits = search(con, q, None, stopped)
                     if not stopped():
                         self.results.emit(n, hits)
-                except Exception:
-                    if not stopped():
-                        self.status.emit("Search failed · Refresh in Settings")
+            except FilterError as error:
+                self.search_error.emit(n, str(error))
+            except Exception:
+                if not stopped():
+                    self.search_error.emit(
+                        n, "Search failed · Check disk access and refresh in Settings"
+                    )
 
         self.future = self.reader.submit(run)
+
+    def request_statistics(self):
+        db = self.db
+
+        def run():
+            try:
+                with closing(store.connect(db)) as con:
+                    summary = store.statistics(con)
+                size = sum(
+                    (self.model.folder / name).stat().st_size
+                    for name in FILES
+                    if (self.model.folder / name).is_file()
+                )
+                summary += f"\nModel on disk · {size / 1e6:.1f} MB"
+            except OSError:
+                summary = "Model storage unavailable. Check access and refresh."
+            except sqlite3.Error:
+                summary = "Cannot read index statistics. Check disk access."
+            self.statistics.emit(db, summary)
+
+        self.reader.submit(run)
 
     def shutdown(self):
         self.closed = True
