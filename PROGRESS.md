@@ -1,4 +1,12 @@
-# Handoff · 22 December 2026
+# Handoff · 25 December 2026
+
+## 0.1.2 · Phase 1 reliability
+
+See [PR #3](https://github.com/StochasticCactus/CactusMemory/pull/3). Run `QT_QPA_PLATFORM=offscreen CACTUS_TEST_MODEL=/path/to/e5 uv run --locked pytest -qs` with the pinned model. CI exercises Ubuntu x86-64, macOS arm64 and a packaged Linux runtime under Fedora Wayland. A headless Weston display does not establish live GNOME portal approval, global focus or physical shortcut behavior.
+
+Exclusion maintenance runs independently of indexing. It clears stale UI results, serializes queued cleanup and checks saved rules on startup. It deletes index rows, without claiming secure erasure. Failed cleanup blocks search until restart. Open documents load separately from search. Closing cancels pending reads and discards late completions, although an in-flight PDF load or JSON parse can finish before the worker becomes free.
+
+## Previous handoff · 22 December 2026
 
 PR #1 was merged. The 0.1.1 fix on `fix/meaning-download-progress` starts from main at ecbb075.
 
@@ -28,5 +36,5 @@ The PR workflow still builds and smoke-tests both platforms. To retain a fresh m
 
 - Offscreen Qt and virtual X11 do not verify Carbon activation, Wayland portal behavior, physical multi-monitor setups or real input-source conflicts. The portal denial test used a simulated adapter.
 - Run the desktop checklist in docs/verification.md on macOS, X11 and Wayland before promoting the release. Verify non-US keyboard layouts, OS shortcut conflicts, focus restoration, high scaling and power transitions. The app leaves the shortcut blank because it cannot establish an unused default across desktops without registration.
-- Folder exclusions use nested .gitignore files within selected roots. Global Git excludes are not imported. Current caps include 64 MiB notebook JSON, 32-line or 1,250-character passage chunks, 300 lexical and 100 semantic candidates, and 50 displayed files. Cross-chunk phrases can be missed. The text reader shows up to 200 surrounding lines on each side. File opening and large notebook parsing in the reader may need additional latency work.
+- Folder exclusions use nested .gitignore files within selected roots. Global Git excludes are not imported. Current caps include 64 MiB notebook JSON, 32-line or 1,250-character passage chunks, 300 lexical and 100 semantic candidates, and 50 displayed files. The text reader shows up to 200 surrounding lines on each side. Profile memory and latency with large scientific notebooks and PDFs.
 - Next runnable check is `uv sync --locked && QT_QPA_PLATFORM=offscreen uv run pytest -q`. Set CACTUS_TEST_MODEL to a local verified model folder to include the real-model test. Keep Git history separate until release one is verified.

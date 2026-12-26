@@ -91,6 +91,13 @@ def smoke(window, pdf, model, download=False):
     from .meaning import Model, tls_context
     from .search import search
 
+    if os.getenv("QT_QPA_PLATFORM") == "wayland":
+        from .portal import Portal
+        from .shortcuts import backend
+
+        if QApplication.platformName() != "wayland" or backend() is not Portal:
+            raise RuntimeError("Native Wayland or portal selection failed")
+        print("Native Qt Wayland and portal selection verified", flush=True)
     # Exercise SSL initialization inside the frozen runtime even offline.
     tls_context()
     root = window.e.base / "fixture"

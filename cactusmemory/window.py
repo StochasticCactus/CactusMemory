@@ -113,7 +113,7 @@ class Row(QFrame):
         for text, size, bold in [
             (p.title, 16, True),
             (body, 14, False),
-            (hit.reference, 12, False),
+            (f"{hit.match} · {hit.reference}", 12, False),
         ]:
             label = Elided(text, size == 12, win.field.text() if size != 12 else "")
             font = label.font()
@@ -249,6 +249,7 @@ class Window(QWidget):
         self.e.status.connect(self.status)
         self.e.results.connect(self.populate)
         self.e.updated.connect(self.retry)
+        self.e.restricted.connect(self.reset_results)
         self.e.changed.connect(self.layout_panel)
         QApplication.instance().paletteChanged.connect(self.theme)
 
@@ -364,12 +365,18 @@ class Window(QWidget):
         self.panel.layout().activate()
         self.setFixedHeight(self.panel.layout().sizeHint().height() + 36)
 
-    def typed(self, *args):
-        self.e.invalidate()
+    def reset_results(self):
+        if self.dialog:
+            self.dialog.reject()
         self.previous = None
         self.list.clear()
         self.pending = bool(self.field.text().strip())
         self.layout_panel()
+        self.timer.stop()
+
+    def typed(self, *args):
+        self.e.invalidate()
+        self.reset_results()
         self.timer.start()
 
     def retry(self):

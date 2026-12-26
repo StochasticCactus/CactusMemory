@@ -20,6 +20,10 @@ import certifi
 from .store import Cancelled, symbol_context
 
 REV = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+# E5 cosine scores cluster high even for unrelated topics. Require a strong
+# lead before admitting weaker neighbors. See docs/verification.md.
+MIN_BEST = 0.818
+MIN_NEIGHBOR = 0.800
 FILES = {
     "onnx/model.onnx": (
         470268510,
@@ -291,4 +295,7 @@ class Model:
                 ],
             )
             batch = rows.fetchmany(2048)
-        return [-key for _, key in best]
+        if not best or best[0][0] < MIN_BEST:
+            return []
+        cutoff = max(MIN_NEIGHBOR, best[0][0] - 0.06)
+        return [-key for score, key in best if score >= cutoff]

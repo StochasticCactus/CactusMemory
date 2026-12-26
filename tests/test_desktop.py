@@ -40,6 +40,7 @@ def test_return_state(desktop, qtbot):
     scroll = w.list.verticalScrollBar().value()
     assert scroll > 0
     qtbot.keyClick(w.field, Qt.Key_Return)
+    qtbot.waitUntil(lambda: hasattr(w.dialog, "view"))
     assert w.dialog.view.isReadOnly()
     qtbot.keyClick(w.dialog, Qt.Key_Escape)
     assert w.list.currentRow() == 9 and w.field.text() == "entropy"
@@ -60,11 +61,13 @@ def test_pdf_and_stale(desktop, qtbot):
     w.field.setText('"' + QUOTE + '"')
     qtbot.waitUntil(lambda: w.list.count() == 1)
     w.open_hit()
+    qtbot.waitUntil(lambda: hasattr(w.dialog, "view"))
     assert w.dialog.view.pageNavigator().currentPage() == 2
     assert not w.dialog.doc.render(2, w.size()).isNull()
     w.dialog.reject()
     (root / "book.pdf").write_bytes(b"modified")
     w.open_hit()
+    qtbot.waitUntil(lambda: not w.dialog.reveal.isEnabled())
     assert not hasattr(w.dialog, "view")
     w.dialog.reject()
 
@@ -164,6 +167,103 @@ def test_isolated_sample_and_missing_model(desktop, qtbot):
     w.field.setText("star_flux")
     qtbot.waitUntil(lambda: w.list.count() == 1)
     w.open_hit()
+    qtbot.waitUntil(lambda: hasattr(w.dialog, "view"))
     assert "star_flux" in w.dialog.view.toPlainText()
     assert "hiddenoutput" not in w.dialog.view.toPlainText()
     w.dialog.reject()
+
+
+def test_exclusions_while_paused_and_offline(desktop, qtbot):
+    w, root = desktop
+    e = w.e
+    e.apply(paused=True)
+    w.field.setText("integrate_simpson")
+    qtbot.waitUntil(lambda: w.list.count() == 1)
+    root.rename(root.with_name("offline"))
+    e.apply(patterns=["impl.py"])
+    assert not w.list.count()
+    e.find("integrate_simpson")
+    assert not w.list.count()
+    qtbot.waitUntil(lambda: not e.busy and not w.pending)
+    assert not e.policy_failed and not w.list.count()
+    with store.connect(e.db) as con:
+        assert not search(con, "impl.py")
+        assert search(con, "entropy")
+    assert e.config["paused"]
+
+
+def test_reader_can_close_while_loading(desktop, qtbot, monkeypatch):
+    from threading import Event
+
+    from cactusmemory import reader
+
+    w, _ = desktop
+    started, release = Event(), Event()
+    original = reader.context
+
+    def slow(hit, stop):
+        started.set()
+        release.wait(5)
+        return original(hit, stop)
+
+    monkeypatch.setattr(reader, "context", slow)
+    w.field.setText("integrate_simpson")
+    qtbot.waitUntil(lambda: w.list.count() == 1)
+    w.open_hit()
+    try:
+        qtbot.waitUntil(started.is_set)
+        token = w.dialog.cancelled
+        assert w.dialog.note.isVisible()
+        w.dialog.reject()
+        assert token.is_set() and w.dialog is None
+        w.open_hit()
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: hasattr(w.dialog, "view"))
+    assert "integrate_simpson" in w.dialog.view.toPlainText()
+    w.dialog.reject()
+
+
+def test_failed_clear_blocks_search_and_retries_on_restart(desktop, qtbot, monkeypatch):
+    w, _ = desktop
+    e = w.e
+    w.field.setText("entropy")
+    qtbot.waitUntil(lambda: w.list.count() > 0)
+
+    def fail(*args):
+        raise OSError("simulated disk error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "forget", fail)
+        e.clear()
+        qtbot.waitUntil(lambda: not e.busy)
+        assert e.policy_failed
+        e.find("entropy")
+        assert not w.list.count()
+        assert e.config["pending_clear"] == ["library.db"]
+    w.close()
+    other = Engine(e.base)
+    try:
+        qtbot.waitUntil(lambda: not other.busy)
+        assert other.config["paused"] and not other.config["pending_clear"]
+        with store.connect(other.db) as con:
+            assert not search(con, "entropy")
+    finally:
+        other.shutdown()
+
+
+def test_large_source_excerpt(tmp_path):
+    from cactusmemory.extract import Passage
+    from cactusmemory.reader import context
+    from cactusmemory.search import Hit
+
+    path = tmp_path / "wide.txt"
+    path.write_text("before\n" * 20000 + "x" * 50000 + "needle\nafter")
+    p = Passage("wide", "needle", 20001, 20001)
+    hit = Hit(path, store.fingerprint(path), p)
+    text, first = context(hit, lambda: False)
+    assert first == 19801
+    assert len(text.splitlines()) == 202
+    assert "20001  …" in text and "needle" in text
+    assert len(text) < 10000
+    assert context(hit, lambda: True) is None

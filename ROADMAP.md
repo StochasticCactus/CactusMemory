@@ -1,5 +1,14 @@
 # Roadmap
 
+## 0.1.2 · Reliability
+
+- [x] Prioritize file names and paths. Match quoted phrases across line and chunk breaks.
+- [x] Enforce exclusions during pause and while volumes are offline.
+- [x] Label match types and filter weak E5 results. Test unrelated queries.
+- [x] Load sources in a worker, cancel stale requests and bound text previews.
+- [x] Run packaged native Wayland smoke checks on Fedora with headless Weston.
+- [ ] Confirm real GNOME portal approval, shortcut activation and focus restoration on hardware.
+
 ## First desktop release
 
 - [x] Search working files, group hits, navigate read-only citations and manage local folders.

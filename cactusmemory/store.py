@@ -275,3 +275,20 @@ def reconcile(con, roots, patterns=(), stop=lambda: False, progress=lambda s: No
         for r in con.execute("SELECT path,issue FROM files WHERE issue!='' LIMIT 50")
     )
     return watch, problems
+
+
+def prune(con, roots, patterns):
+    """Apply saved policy to cached paths, even on disconnected volumes."""
+    spec = GitIgnoreSpec.from_lines(patterns)
+    remove = []
+    for path, root in con.execute("SELECT path,root FROM files"):
+        if root not in roots:
+            remove.append((path,))
+            continue
+        relative = Path(path).relative_to(root)
+        if spec.match_file(relative.as_posix()) or any(
+            spec.match_file(p.as_posix() + "/") for p in relative.parents if p.parts
+        ):
+            remove.append((path,))
+    with con:
+        con.executemany("DELETE FROM files WHERE path=?", remove)

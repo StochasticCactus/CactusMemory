@@ -4,6 +4,7 @@ import json
 import shutil
 import threading
 import time
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 
@@ -52,9 +53,11 @@ def sample(base):
 class Engine(QObject):
     status = Signal(str)
     results = Signal(int, object)
+    loaded = Signal(object, object)
     finished = Signal(object)
     changed = Signal()
     updated = Signal()
+    restricted = Signal()
     scanned = Signal(object, object)
     transfer = Signal(object)
     install_changed = Signal()
@@ -70,6 +73,7 @@ class Engine(QObject):
             sample=False,
             background=False,
             paused=False,
+            pending_clear=[],
             patterns=[],
             meaning=False,
             shortcut="",
@@ -87,6 +91,7 @@ class Engine(QObject):
         self.cancel = threading.Event()
         self.writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="index")
         self.reader = ThreadPoolExecutor(max_workers=1, thread_name_prefix="search")
+        self.sources = ThreadPoolExecutor(max_workers=1, thread_name_prefix="source")
         self.generation = 0
         self.future = None
         self.watcher = QFileSystemWatcher(self)
@@ -101,8 +106,13 @@ class Engine(QObject):
         self.heartbeat.start()
         self.finished.connect(self.done)
         self.scanned.connect(self.observe)
+        self.maintenance = deque()
+        self.restricting = 0
+        self.policy_failed = False
         for name in ("library.db", "sample.db"):
             store.init(base / name)
+        if self.config["patterns"] or self.config.get("prune_pending"):
+            self.enforce_policy()
 
     @property
     def db(self):
@@ -144,8 +154,12 @@ class Engine(QObject):
         self.debounce.stop()
 
     def apply(self, **changes):
+        if "patterns" in changes:
+            changes["prune_pending"] = True
         if changes:
             self.save(**changes)
+        if "patterns" in changes:
+            self.enforce_policy()
         self.unwatch()
         if not self.installing:
             self.cancel.set()
@@ -156,6 +170,35 @@ class Engine(QObject):
             self.status.emit("Indexing paused")
         else:
             self.status.emit("")
+
+    def restrict(self):
+        self.invalidate()
+        self.restricting += 1
+        self.problems = []
+        self.restricted.emit()
+
+    def enforce_policy(self):
+        self.restrict()
+        patterns = self.config["patterns"]
+        roots = self.config["roots"]
+        pending_clear = self.config["pending_clear"]
+
+        def run(stop):
+            for name, selected in [
+                ("library.db", roots),
+                ("sample.db", [str(self.base / "examples")]),
+            ]:
+                with closing(store.connect(self.base / name)) as con:
+                    if name in pending_clear:
+                        store.forget(con)
+                    else:
+                        store.prune(con, selected, patterns)
+            return set(), []
+
+        self.when_idle(
+            lambda: self.start(run, "Applying exclusions…", restricted=True),
+            cancel_install=False,
+        )
 
     def refresh(self):
         if not self.active:
@@ -193,7 +236,8 @@ class Engine(QObject):
         self.last_scan = time.time()
         self.start(run, "Checking folders…")
 
-    def start(self, task, message):
+    def start(self, task, message, restricted=False):
+        self.restricted_job = restricted
         self.busy = True
         self.cancel = threading.Event()
         stop = self.cancel.is_set
@@ -205,7 +249,9 @@ class Engine(QObject):
                 result = task(stop)
                 # A completed rename is authoritative even if Cancel was
                 # pressed while its completion event was in flight.
-                self.finished.emit(result if is_install or not stop() else None)
+                self.finished.emit(
+                    result if is_install or restricted or not stop() else None
+                )
             except store.Cancelled:
                 self.finished.emit(None)
             except Exception as exc:
@@ -240,6 +286,12 @@ class Engine(QObject):
         self.busy = False
         if self.closed:
             return
+        if self.restricted_job:
+            self.restricting -= 1
+            if result is None or result[1]:
+                self.policy_failed = True
+            if not self.restricting and not self.policy_failed:
+                self.save(prune_pending=False, pending_clear=[])
         if self.installing:
             self.installing = False
             if result is True:
@@ -255,26 +307,28 @@ class Engine(QObject):
         if result is not None:
             watched, self.problems = result
             self.observe(lambda: False, watched)
-        self.status.emit(
-            "Indexing paused"
-            if self.config["paused"]
-            else (f"{len(self.problems)} issues · Settings" if self.problems else "")
-        )
+        if self.policy_failed:
+            self.status.emit("Cleanup failed · Check disk access and restart")
+        elif self.config["paused"]:
+            self.status.emit("Indexing paused")
+        else:
+            message = f"{len(self.problems)} issues · Settings" if self.problems else ""
+            self.status.emit(message)
         self.changed.emit()
         self.updated.emit()
-        if action := getattr(self, "maintenance", None):
-            self.maintenance = None
-            action()
+        if self.maintenance:
+            self.maintenance.popleft()()
         elif self.install_queued:
             self._begin_install()
         elif self.pending:
             self.pending = False
             self.refresh()
 
-    def when_idle(self, action):
+    def when_idle(self, action, cancel_install=True):
         if self.busy:
-            self.cancel.set()
-            self.maintenance = action
+            if cancel_install or not self.installing:
+                self.cancel.set()
+            self.maintenance.append(action)
         else:
             action()
 
@@ -282,10 +336,17 @@ class Engine(QObject):
         db = self.db
         self.unwatch()
         self.pending = False
+        self.restrict()
         if root:
-            self.save(roots=[p for p in self.config["roots"] if p != root])
+            self.save(
+                roots=[p for p in self.config["roots"] if p != root], prune_pending=True
+            )
         else:
-            self.save(paused=True)
+            self.save(
+                paused=True,
+                pending_clear=[*self.config["pending_clear"], db.name],
+                prune_pending=True,
+            )
 
         def run(stop):
             with closing(store.connect(db)) as con:
@@ -294,7 +355,7 @@ class Engine(QObject):
 
         def begin():
             self.pending = bool(root)
-            self.start(run, "Removing index entries…")
+            self.start(run, "Removing index entries…", restricted=True)
 
         self.when_idle(begin)
 
@@ -376,6 +437,11 @@ class Engine(QObject):
     def find(self, q):
         self.invalidate()
         n = self.generation
+        if self.restricting or self.policy_failed:
+            if self.policy_failed:
+                self.status.emit("Cleanup failed · Check disk access and restart")
+            self.results.emit(n, [])
+            return
         db = self.db
         model = self.model if self.config["meaning"] else None
 
@@ -408,4 +474,5 @@ class Engine(QObject):
         self.invalidate()
         self.writer.shutdown(cancel_futures=True)
         self.reader.shutdown(cancel_futures=True)
+        self.sources.shutdown(cancel_futures=True)
         self.model.release()
