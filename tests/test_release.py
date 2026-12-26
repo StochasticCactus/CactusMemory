@@ -1,5 +1,5 @@
 import hashlib
-import tomllib
+from importlib.metadata import version as installed_version
 from pathlib import Path
 
 from scripts.notices import collect
@@ -11,11 +11,7 @@ def test_release_metadata_and_checksum(tmp_path):
     archive.write_bytes(b"sample")
     digest = hashlib.sha256(b"sample").hexdigest()
     assert checksum(archive).read_text() == f"{digest}  {archive.name}\n"
-    lock = tomllib.loads(Path("uv.lock").read_text())
-    assert (
-        next(p for p in lock["package"] if p["name"] == "cactusmemory")["version"]
-        == version()
-    )
+    assert installed_version("cactusmemory") == version()
     assert f'version: "{version()}"' in Path("CITATION.cff").read_text()
 
 
@@ -24,6 +20,18 @@ def test_notice_bundle(tmp_path):
     collect(target)
     assert (target / "LICENSE").read_bytes() == Path("LICENSE").read_bytes()
     inventory = (target / "inventory.txt").read_text()
-    for name in ("pyside6", "pypdf", "onnxruntime", "striprtf"):
-        assert name in inventory
+    for filename in ("requirements-dev.txt", "PRIVACY.md"):
+        assert (target / filename).read_bytes() == Path(filename).read_bytes()
+    names = [row.split()[0] for row in inventory.splitlines()]
+    assert len(names) == len(set(names))
+    for name in (
+        "pyside6",
+        "pypdf",
+        "onnxruntime",
+        "striprtf",
+        "shiboken6",
+        "pyinstaller",
+    ):
+        assert f"{name} {installed_version(name)} ·" in inventory
+    assert not {"pytest", "ruff", "pytest-qt"} & set(names)
     assert not list(target.rglob("*.onnx"))

@@ -11,8 +11,8 @@ Build a private Linux and macOS desktop search tool for scientific libraries. Th
 
 ## Development
 
-- `uv sync --locked` and `uv run cactusmemory` for development.
-- `QT_QPA_PLATFORM=offscreen uv run pytest` for headless tests. Set `CACTUS_TEST_MODEL` to a verified local E5 directory for real inference.
-- `uv run ruff check .` and `uv run ruff format --check .` before committing.
-- `uv run python scripts/build.py` on each target OS. See README for smoke tests.
+- `python -m pip install -e ".[dev]"` and `cactusmemory` for development.
+- `QT_QPA_PLATFORM=offscreen python -m pytest` for headless tests. Set `CACTUS_TEST_MODEL` to a verified local E5 directory for real inference.
+- `ruff check .` and `ruff format --check .` before committing.
+- `python scripts/build.py` on each target OS. See README for smoke tests.
 - Keep ROADMAP.md and PROGRESS.md current. Record actual platforms, commands, measurements and unverified behavior. Never infer desktop integration from a mock or a headless test.

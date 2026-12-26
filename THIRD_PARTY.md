@@ -1,6 +1,6 @@
 # Runtime and distribution review
 
-Review the [locked versions and hashes](uv.lock) for each release. Wheels and system libraries can include components with their own terms. This inventory records direct dependencies and selected distribution components. It is not an exhaustive clearance of every native component.
+Review the [locked versions and hashes](requirements-dev.txt) for each release. Wheels and system libraries can include components with their own terms. This inventory records direct dependencies and selected distribution components. It is not an exhaustive clearance of every native component.
 
 | Component | License information | Use |
 | --- | --- | --- |
@@ -15,6 +15,6 @@ Review the [locked versions and hashes](uv.lock) for each release. Wheels and sy
 | PyInstaller | [GPL with bootloader exception](https://pyinstaller.org/en/stable/license.html) | Build tool and frozen launcher |
 | multilingual-e5-small | [MIT model card and revision](https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3) | Optional separate download, excluded from packages |
 
-The project license covers original CactusMemory code. Third-party components retain their own terms. The packaging script copies license files supplied by the installed distributions, Python notices, this review and a dependency inventory under notices in the runtime resources. The inventory can include dependencies omitted from the final frozen application.
+The project license covers original CactusMemory code. Third-party components retain their own terms. The packaging script copies license files supplied by the installed distributions, Python notices, this review and a dependency inventory under notices in the runtime resources. The inventory follows installed dependency metadata for this platform, starting from CactusMemory and PyInstaller. It can include dependencies omitted from the frozen application. The accompanying pins describe the reference build.
 
 Before public binary distribution, compare each platform's actual libraries against its inventory. Supply missing notices, including [Qt third-party attributions](https://doc.qt.io/qt-6/licenses-used-in-qt.html), and provide the corresponding source for covered components alongside application source and build scripts. Check replacement and relinking with the distributed libraries, especially for a signed macOS build. See [GNU GPLv3 section 6](https://www.gnu.org/licenses/gpl-3.0.html#section6). Keep the beta draft private until this review is complete.

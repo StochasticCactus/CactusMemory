@@ -2,7 +2,7 @@
 
 ## Before tagging
 
-1. Review the version in pyproject.toml, uv.lock, CITATION.cff and the beta notes. Obtain the maintainer's license decision. Review the [dependency inventory](../THIRD_PARTY.md) and the actual native libraries on each platform.
+1. Check the version in pyproject.toml, CITATION.cff and the beta notes. Review the pinned wheels and hashes in requirements-dev.txt. Keep the GPLv3 warranty disclaimer in the release notes. Review the [dependency inventory](../THIRD_PARTY.md) and the actual native libraries on each platform.
 2. Fetch all intended refs into a clean, full clone and run `python3 scripts/audit_history.py`. Inspect all flagged files and screenshots privately. Review author metadata, tags, issues, PRs, CI logs and artifacts before changing visibility. The script checks reachable file versions and commit messages for common patterns. It cannot prove the absence of personal data or secrets.
 3. Run the [contributor checks](../CONTRIBUTING.md) and [desktop checklist](verification.md). Verify a clean extraction with a disposable profile, the optional model and an offline restart. The macOS package is unsigned by Developer ID and unnotarized.
 4. Run **Desktop packages** manually for archives without creating a release. A same-repository PR on a branch ending in `-beta` also attempts short-lived macOS artifact retention. The PR can pass even if that optional upload fails. Check storage and inspect the upload step separately.

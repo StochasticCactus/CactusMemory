@@ -4,6 +4,8 @@
 
 ![CactusMemory showing four sample sources for entropy](docs/screens/search-732.png)
 
+**CactusMemory comes with ABSOLUTELY NO WARRANTY, to the extent permitted by applicable law.** See [GPLv3 sections 15–17](LICENSE).
+
 ## Install with pip
 
 In a **Python 3.12** environment on Linux x86-64 or Apple silicon macOS, install the current GitHub version and start the app.
@@ -41,7 +43,7 @@ The beta targets **Linux x86-64** and **Apple silicon macOS**. Check [release st
 
 Choose folders explicitly. The local SQLite index stores **unencrypted** text, paths and optional vectors. Apply exclusions before indexing sensitive material. Enabling more file formats can expose configuration data to search. Clearing cached entries leaves originals untouched. The app has no accounts, telemetry or query log.
 
-Keyword search works offline. **Search by meaning** optionally installs a [pinned multilingual E5 model](https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3) after confirmation. Files and queries stay on your computer. You can also install a verified local copy. External viewers have their own privacy settings.
+Keyword search works offline. **Search by meaning** optionally installs a [pinned multilingual E5 model](https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3) after confirmation. Indexing and search run locally. You can also install a verified local copy. See [privacy and data protection](PRIVACY.md) for model downloads, external viewers, retention and Brazil’s LGPD.
 
 ## Development
 

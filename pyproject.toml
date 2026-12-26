@@ -43,11 +43,16 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 packages = ["cactusmemory"]
 
-[dependency-groups]
-dev = ["pytest>=8","pytest-qt>=4.4","reportlab>=4.2","pyinstaller>=6.15","psutil>=6","ruff>=0.12"]
-
-[tool.uv]
-environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'", "sys_platform == 'darwin' and platform_machine == 'arm64'"]
+[project.optional-dependencies]
+dev = [
+ "packaging>=24",
+ "pytest>=8",
+ "pytest-qt>=4.4",
+ "reportlab>=4.2",
+ "pyinstaller>=6.15",
+ "psutil>=6",
+ "ruff>=0.12",
+]
 
 [tool.pytest.ini_options]
 qt_api = "pyside6"

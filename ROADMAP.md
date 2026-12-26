@@ -1,5 +1,11 @@
 # Roadmap
 
+## Contributor setup and privacy
+
+- [x] Support editable development with pip in a Conda environment or venv.
+- [x] Verify wheel hashes in desktop CI and collect notices from installed dependencies.
+- [x] Document the warranty disclaimer, index retention and personal data considerations.
+
 ## Python package
 
 - [x] Document direct pip installation and add a wheel check outside the source tree.

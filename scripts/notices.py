@@ -2,9 +2,34 @@
 
 import shutil
 import sysconfig
-import tomllib
-from importlib.metadata import PackageNotFoundError, distribution
+from importlib.metadata import distribution
 from pathlib import Path
+
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
+
+
+def dependencies():
+    """Follow installed runtime and bundler metadata for this platform."""
+    pending = [Requirement("cactusmemory"), Requirement("pyinstaller")]
+    visited = set()
+    emitted = set()
+    while pending:
+        req = pending.pop()
+        name = canonicalize_name(req.name)
+        contexts = req.extras | {""}
+        for extra in contexts:
+            if (name, extra) in visited:
+                continue
+            visited.add((name, extra))
+            dist = distribution(name)
+            for item in dist.requires or ():
+                child = Requirement(item)
+                if child.marker is None or child.marker.evaluate({"extra": extra}):
+                    pending.append(child)
+            if name != "cactusmemory" and name not in emitted:
+                emitted.add(name)
+                yield name, dist
 
 
 def collect(target):
@@ -12,30 +37,14 @@ def collect(target):
         shutil.rmtree(target)
     target.mkdir(parents=True)
     shutil.copytree("licenses", target / "licenses")
-    for filename in ("LICENSE", "THIRD_PARTY.md", "uv.lock"):
+    for filename in ("LICENSE", "THIRD_PARTY.md", "requirements-dev.txt", "PRIVACY.md"):
         shutil.copyfile(filename, target / filename)
     python_license = Path(sysconfig.get_path("stdlib")) / "LICENSE.txt"
     if python_license.is_file():
         shutil.copyfile(python_license, target / "Python-LICENSE.txt")
 
-    lock = tomllib.loads(Path("uv.lock").read_text())
-    packages = {p["name"]: p for p in lock["package"]}
-    pending = ["cactusmemory", "pyinstaller"]
-    seen = set()
     rows = []
-    while pending:
-        name = pending.pop()
-        if name in seen:
-            continue
-        seen.add(name)
-        pending.extend(dep["name"] for dep in packages[name].get("dependencies", []))
-        if name == "cactusmemory":
-            continue
-        try:
-            dist = distribution(name)
-        except PackageNotFoundError:
-            # A cross-platform lock can include packages for the other OS.
-            continue
+    for name, dist in dependencies():
         count = 0
         for entry in dist.files or []:
             if not entry.name.lower().startswith(
