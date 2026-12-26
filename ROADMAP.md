@@ -1,5 +1,14 @@
 # Roadmap
 
+## 0.2.1 · Phase 3 beta preparation
+
+- [x] Propose GPLv3, review direct dependencies and bundle available notices.
+- [x] Screen history and screenshots, add a repeatable history check and document its coverage.
+- [x] Add the [wiki](docs/wiki/Home.md), citation, contribution and security guides.
+- [x] Build versioned archives and checksums and stage a draft on a matching version tag.
+- [ ] Confirm licensing, native notices and corresponding source, inspect distribution artifacts and complete desktop testing.
+- [ ] Approve public visibility and beta publication separately. Follow the [release checklist](docs/release.md).
+
 ## 0.2.0 · Phase 2
 
 - [x] Combine file, path, language, code, modification date and exclusion filters before ranking.

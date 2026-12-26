@@ -1,6 +1,9 @@
 [project]
 name = "cactusmemory"
-version = "0.2.0"
+version = "0.2.1"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+readme = "README.md"
 description = "Local desktop search for scientific libraries"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -21,8 +24,11 @@ dependencies = [
 cactusmemory = "cactusmemory.app:main"
 
 [build-system]
-requires = ["setuptools>=75"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["cactusmemory"]
 
 [dependency-groups]
 dev = ["pytest>=8","pytest-qt>=4.4","reportlab>=4.2","pyinstaller>=6.15","psutil>=6","ruff>=0.12"]
@@ -32,6 +38,7 @@ environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'", "sys
 
 [tool.pytest.ini_options]
 qt_api = "pyside6"
+pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.ruff.lint]

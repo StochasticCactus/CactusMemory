@@ -1,5 +1,13 @@
 # Handoff · 25 December 2026
 
+## 0.2.1 · Beta preparation
+
+Phase 2 passed [Ubuntu and macOS CI](https://github.com/StochasticCactus/CactusMemory/actions/runs/51869667163), including Fedora headless Wayland. Phase 3 adds versioned archives, SHA-256 checksums, a draft-only tag workflow, history screening and a repository-hosted wiki. No release tag or visibility change was made.
+
+Debian 13 x86-64, Python 3.12.16, offscreen Qt and pinned E5 passed all 37 tests. Built with `CACTUS_TEST_MODEL=$PWD/build-model uv run --locked python scripts/build.py`, checked the sidecar with `sha256sum -c`, unpacked into a temporary directory and repeated the packaged PDF and model smoke test. PyInstaller warned about the optional TIFF plugin's missing libtiff.so.5. TIFF is outside the supported formats.
+
+See the [release checklist](docs/release.md) for audit scope and open decisions. GPLv3 is proposed for maintainer review. The inventory records empty notice counts where wheels supply no notice files, including PySide6 and Tokenizers. Public distribution still requires a platform-specific notice and corresponding-source review. Live desktop shortcuts, native viewer handoff and draft upload remain unverified.
+
 ## 0.2.0 · Phase 2 search and reader
 
 Based on merged Phase 1 at f467735. On Debian x86-64 with Python 3.12 and offscreen Qt, all 35 tests passed with the verified E5 model, including filtered ranking, format removal while offline, external-open identity checks and PDF navigation. Ruff lint and format checks passed. Run `CACTUS_TEST_MODEL=$PWD/build-model QT_QPA_PLATFORM=offscreen uv run --locked pytest -q` after installing the pinned model there. Native app handoff was simulated. The new document types use extracted text coordinates. See [search](docs/search.md) for limits.

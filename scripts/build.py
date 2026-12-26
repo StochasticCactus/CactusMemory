@@ -7,15 +7,21 @@ import subprocess
 import sys
 from pathlib import Path
 
+from notices import collect
+from package import package
 from reportlab.pdfgen.canvas import Canvas
 
 mac = sys.platform == "darwin"
 name = "CactusMemory" if mac else "cactusmemory"
+notices = Path("build/notices")
+collect(notices)
 args = [
     sys.executable,
     "-m",
     "PyInstaller",
     "--noconfirm",
+    "--add-data",
+    f"{notices}{os.pathsep}notices",
     "--clean",
     "--windowed",
     "--name",
@@ -68,10 +74,6 @@ else:
         "cactusmemory.svg",
     ]:
         shutil.copyfile(Path("scripts") / file, binary.parent / file)
-    subprocess.run(
-        ["tar", "-czf", "dist/CactusMemory-linux-x86_64.tar.gz", "-C", str(dist), name],
-        check=True,
-    )
 pdf = dist / "smoke.pdf"
 canvas = Canvas(str(pdf))
 canvas.drawString(50, 500, "A synthetic page for Qt PDF")
@@ -82,3 +84,4 @@ if model := os.environ.get("CACTUS_TEST_MODEL"):
 subprocess.run(
     args, check=True, timeout=120, env={**os.environ, "QT_QPA_PLATFORM": "offscreen"}
 )
+package(dist)
