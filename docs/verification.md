@@ -75,3 +75,20 @@ On Debian x86-64, AMD EPYC 9V74 virtual CPU, Python 3.12.16, `uv run --locked py
 With verified E5, the original 12 queries retained 5/12 keyword and 12/12 hybrid top-five hits. The separate lab fixture in tests/test_relevance.py contains 12 files, 14 labeled searches and three empty-result checks. Keyword and hybrid both ranked all 14 targets first. Most lab cases test exact terms and filtering, so they measure query behavior on this fixture and cannot predict accuracy for new semantic queries.
 
 A second synthetic stress test used 1,000 source files with 100 passages each, all containing the same search term. A path filter selected ten files. A row-ID-driven SQLite plan repeated the ranked FTS query and exceeded two seconds. Keeping the scope as a membership check on a single ranked scan reduced median time for `path:lab lang:python entropy` to 87 ms over three warm searches on the same Debian host. The regression test in tests/test_filters.py bounds SQLite work on a smaller corpus.
+
+## Search responsiveness in 0.2.2
+
+Run `QT_QPA_PLATFORM=offscreen TOKENIZERS_PARALLELISM=false CACTUS_TEST_MODEL=$PWD/build-model uv run --locked python scripts/responsiveness.py` from the project directory. This uses 10,000 synthetic paths with accented directories, ten short passages per file, and a real E5 query encoder. Passage vectors are zero-filled to exercise scanning and grouping without a long embedding build. For retrieval accuracy, run tests/test_relevance.py separately.
+
+| Elapsed milliseconds from a programmatic field edit | 0.2.1 | 0.2.2 |
+| --- | ---: | ---: |
+| Keyword-only results | 333 | 156 |
+| First matches with a cold model | 2,324 | 144 |
+| Cold model, complete ranking | 2,324 | 2,288 |
+| First matches on two warm queries | 592–615 | 147–176 |
+| Warm complete rankings | 592–615 | 432–461 |
+| Largest gap between 5 ms Qt timer callbacks during cold query | 848 | 17 |
+
+These are individual offscreen observations on Debian Linux x86-64 with Python 3.12 and Qt 6.10.3. Timing includes the desktop search delay and result delivery. The timer detects event-loop stalls. It does not measure physical keyboard or compositor latency. A separate exercise changed the query ten times while the verified model indexed 320 unique text documents. All 320 vectors were stored and the largest observed timer gap was 35 ms. Real document sizes, hardware, indexing activity and the distribution of semantic matches can change these results.
+
+The first E5 search still pays for model verification and loading. A search with no lexical matches can therefore take longer to show its first hit. The packed-vector cache is limited to 80 MiB for one unfiltered library. This excludes runtime memory and the E5 model.

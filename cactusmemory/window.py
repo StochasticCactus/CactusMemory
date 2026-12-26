@@ -1,9 +1,12 @@
 """Single anchored field, one ranked list and a transient read-only source dialog."""
 
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer
+from functools import lru_cache
+
+from PySide6.QtCore import QEvent, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QCursor,
+    QFont,
     QIcon,
     QKeySequence,
     QPainter,
@@ -23,7 +26,8 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QPushButton,
-    QSizePolicy,
+    QStyle,
+    QStyledItemDelegate,
     QVBoxLayout,
     QWidget,
 )
@@ -42,6 +46,7 @@ GLYPHS = {
 }
 
 
+@lru_cache(maxsize=64)
 def icon(kind, color, size):
     shape = GLYPHS.get(kind, GLYPHS["code"])
     svg = f'<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="{shape}" fill="none" stroke="{color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
@@ -54,110 +59,134 @@ def icon(kind, color, size):
     return pix
 
 
-class Elided(QLabel):
-    def __init__(self, text, middle=False, query=""):
-        super().__init__()
-        self.full = text
-        self.query = fold(query.strip('"'))
-        self.selected = False
-        self.mode = Qt.ElideMiddle if middle else Qt.ElideRight
-        self.setTextFormat(Qt.PlainText)
-        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        self.setAccessibleName(text)
+class ResultDelegate(QStyledItemDelegate):
+    """Paint visible rows only. No per-result layouts, stylesheets or widgets."""
 
-    def resizeEvent(self, event):
-        self.setText(self.fontMetrics().elidedText(self.full, self.mode, self.width()))
+    @staticmethod
+    def actions(rect, hit):
+        right = QRect(rect.right() - 69, rect.center().y() - 15, 58, 30)
+        extra = right.translated(-66, 0) if hit.more else QRect()
+        return right, extra
 
-    def paintEvent(self, event):
-        # Paint only a verified occurrence in the elided plain text.
-        text = self.text()
-        offset = fold(text).find(self.query)
-        if self.query and offset >= 0 and len(fold(text)) == len(text):
-            fm = self.fontMetrics()
-            start = fm.horizontalAdvance(text[:offset])
-            width = fm.horizontalAdvance(text[offset : offset + len(self.query)])
-            painter = QPainter(self)
+    def paint(self, painter, option, index):
+        hit = index.data(Qt.UserRole)
+        if hit is None:
+            return
+        painter.save()
+        selected = bool(option.state & QStyle.State_Selected)
+        pal = QApplication.palette()
+        ink = (pal.highlightedText() if selected else pal.text()).color()
+        dark = pal.base().color().lightness() < 100
+        shade = (
+            QColor(255, 255, 255, 40) if selected or dark else QColor(52, 69, 99, 16)
+        )
+        ref = ink if selected else QColor("#c2c8d6" if dark else "#59636f")
+        rect = option.rect
+        painter.setRenderHint(QPainter.Antialiasing)
+        if selected:
             painter.setPen(Qt.NoPen)
-            painter.setBrush(
-                QColor(255, 255, 255, 50) if self.selected else QColor(248, 182, 0, 65)
+            painter.setBrush(pal.highlight())
+            painter.drawRoundedRect(rect, 12, 12)
+        left = rect.left() + 12
+        if rect.width() > 480:
+            glyph = QRect(left, rect.center().y() - 18, 36, 36)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(shade)
+            painter.drawRoundedRect(glyph, 8, 8)
+            painter.drawPixmap(
+                left + 7, glyph.top() + 7, icon(hit.kind, ink.name(), 22)
             )
-            painter.drawRoundedRect(start, 0, width, self.height(), 3, 3)
-            painter.end()
-        super().paintEvent(event)
-
-
-class Row(QFrame):
-    def __init__(self, win, hit):
-        super().__init__()
-        self.hit = hit
-        self.win = win
-        self.setObjectName("row")
-        h = QHBoxLayout(self)
-        h.setContentsMargins(12, 8, 12, 8)
-        h.setSpacing(12)
-        self.symbol = QLabel(self)
-        self.symbol.setVisible(win.width() > 530)
-        self.symbol.setAlignment(Qt.AlignCenter)
-        self.symbol.setFixedSize(36, 36)
-        self.symbol.setObjectName("glyph")
-        if win.width() > 530:
-            h.addWidget(self.symbol)
-        v = QVBoxLayout()
-        v.setSpacing(2)
-        h.addLayout(v, 1)
-        p = hit.passage
-        body = " ".join(p.body.split())
-        offset = fold(body).find(fold(hit.query))
+            left += 48
+        button, more = self.actions(rect, hit)
+        font = QFont(option.font)
+        font.setPixelSize(13)
+        painter.setFont(font)
+        for area, label in [(button, "Open"), (more, f"+{len(hit.more)}")]:
+            if not area.isEmpty():
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(shade)
+                painter.drawRoundedRect(area, 8, 8)
+                painter.setPen(ink)
+                painter.drawText(area, Qt.AlignCenter, label)
+        width = max(1, (more if hit.more else button).left() - left - 10)
+        query = fold(hit.query)
+        body = " ".join(hit.passage.body.split())
+        offset = fold(body).find(query) if query else -1
         if offset > 32:
             body = "…" + body[offset - 26 :]
-        for text, size, bold in [
-            (p.title, 16, True),
-            (body, 14, False),
-            (f"{hit.match} · {hit.reference}", 12, False),
-        ]:
-            label = Elided(text, size == 12, hit.query if size != 12 else "")
-            font = label.font()
+        for line, (text, size) in enumerate(
+            [
+                (hit.passage.title, 16),
+                (body, 14),
+                (f"{hit.match} · {hit.reference}", 12),
+            ]
+        ):
             font.setPixelSize(size)
-            font.setBold(bold)
-            label.setFont(font)
-            if size == 12:
-                label.setObjectName("ref")
-            v.addWidget(label)
-        if hit.more:
-            self.more = extra = QPushButton(f"+{len(hit.more)}")
-            extra.setToolTip("More matches in this file")
-            extra.clicked.connect(lambda: win.expand(self))
-            h.addWidget(extra)
-        self.button = QPushButton("Open")
-        self.button.setAccessibleName("Open " + p.title)
-        self.button.clicked.connect(lambda: win.open_hit(self))
-        h.addWidget(self.button)
-        self.select(False)
+            font.setBold(line == 0)
+            painter.setFont(font)
+            area = QRect(left, rect.top() + 9 + line * 23, width, 21)
+            fm = painter.fontMetrics()
+            text = fm.elidedText(
+                text, Qt.ElideMiddle if line == 2 else Qt.ElideRight, width
+            )
+            if query and line != 2:
+                plain = fold(text)
+                pos = plain.find(query)
+                if pos >= 0 and len(plain) == len(text):
+                    x = left + fm.horizontalAdvance(text[:pos])
+                    span = fm.horizontalAdvance(text[pos : pos + len(query)])
+                    painter.fillRect(
+                        x,
+                        area.top(),
+                        span,
+                        area.height(),
+                        QColor(255, 255, 255, 50)
+                        if selected
+                        else QColor(248, 182, 0, 65),
+                    )
+            painter.setPen(ref if line == 2 else ink)
+            painter.drawText(
+                area, Qt.AlignLeft | Qt.AlignVCenter | Qt.TextSingleLine, text
+            )
+        painter.restore()
 
-    def select(self, selected):
-        pal = QApplication.palette()
-        ink = (pal.highlightedText() if selected else pal.text()).color().name()
-        bg = pal.highlight().color().name() if selected else "transparent"
-        shade = (
-            "rgba(255,255,255,40)"
-            if selected or pal.base().color().lightness() < 100
-            else "rgba(52,69,99,16)"
-        )
-        for field in self.findChildren(Elided):
-            field.selected = selected
-            field.update()
-        ref = (
-            ink
-            if selected
-            else ("#59636f" if pal.base().color().lightness() > 128 else "#c2c8d6")
-        )
-        self.symbol.setPixmap(icon(self.hit.kind, ink, 22))
-        self.setStyleSheet(f"""QFrame#row {{background:{bg};border-radius:12px}}
-            QLabel, QPushButton {{background:transparent;color:{ink};border:0}}
-            QLabel#ref {{color:{ref}}}
-            QLabel#glyph, QPushButton {{background:{shade};border-radius:8px}}
-            QPushButton {{padding:6px 10px;font-size:13px}}
-            QPushButton:focus, QPushButton:hover {{border:1px solid {ink};padding:5px 9px}}""")
+
+class ResultList(QListWidget):
+    """Keep the item hit target and the expand target distinct."""
+
+    expand_requested = Signal(int)
+
+    def __init__(self):
+        super().__init__()
+        self.setItemDelegate(ResultDelegate(self))
+        self.setUniformItemSizes(True)
+        self.pressed_more = None
+
+    def mousePressEvent(self, event):
+        self.pressed_more = None
+        pos = event.position().toPoint()
+        item = self.itemAt(pos)
+        if event.button() == Qt.LeftButton and item:
+            _, more = ResultDelegate.actions(
+                self.visualItemRect(item), item.data(Qt.UserRole)
+            )
+            if more.contains(pos):
+                self.pressed_more = item
+                return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self.pressed_more is not None:
+            item, self.pressed_more = self.pressed_more, None
+            pos = event.position().toPoint()
+            if event.button() == Qt.LeftButton and item is self.itemAt(pos):
+                _, more = ResultDelegate.actions(
+                    self.visualItemRect(item), item.data(Qt.UserRole)
+                )
+                if more.contains(pos):
+                    self.expand_requested.emit(self.row(item))
+            return
+        super().mouseReleaseEvent(event)
 
 
 class Window(QWidget):
@@ -228,30 +257,37 @@ class Window(QWidget):
         self.message.setTextFormat(Qt.PlainText)
         self.message.setObjectName("status")
         v.addWidget(self.message)
-        self.list = QListWidget()
+        self.list = ResultList()
         self.list.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.list.setFocusPolicy(Qt.NoFocus)
-        self.list.currentRowChanged.connect(self.select)
-        self.list.itemClicked.connect(
-            lambda item: self.open_hit(self.list.itemWidget(item))
+        self.list.itemClicked.connect(self.open_hit)
+        self.list.expand_requested.connect(self.expand)
+        self.list.verticalScrollBar().sliderPressed.connect(self.keep_selection)
+        self.list.viewport().installEventFilter(self)
+        QShortcut(
+            QKeySequence("Alt+Right"),
+            self,
+            activated=lambda: self.expand(self.list.currentRow()),
         )
         v.addWidget(self.list)
         self.footer = QLabel()
         self.footer.setObjectName("footer")
         v.addWidget(self.footer)
         self.theme()
-        self.timer = QTimer(self, singleShot=True, interval=110)
+        self.timer = QTimer(self, singleShot=True, interval=65)
         self.timer.timeout.connect(self.run)
         self.field.textChanged.connect(self.typed)
         self.field.returnPressed.connect(self.open_hit)
         QShortcut(QKeySequence("Ctrl+K"), self, activated=self.focus_field)
         QShortcut(QKeySequence("Escape"), self, activated=self.escape)
+        self.refining = False
         self.note = ""
-        self.previous = None
         self.pending = False
         self.e.status.connect(self.status)
         self.e.results.connect(self.populate)
+        self.e.preview.connect(self.preview)
+        self.e.refined.connect(self.refined)
         self.e.search_error.connect(self.show_error)
         self.e.updated.connect(self.retry)
         self.e.restricted.connect(self.reset_results)
@@ -270,8 +306,7 @@ class Window(QWidget):
             QLabel#status,QLabel#footer {border-top:1px solid palette(midlight);font-size:13px;padding:10px 20px}
             QPushButton {padding:7px 10px;border-radius:8px;background:palette(alternate-base);color:palette(text)}
             QPushButton:hover,QPushButton:focus {background:palette(highlight);color:palette(highlighted-text)}""")
-        for i in range(self.list.count()):
-            self.list.itemWidget(self.list.item(i)).select(i == self.list.currentRow())
+        self.list.viewport().update()
 
     def present(self, width=732):
         screen = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
@@ -287,6 +322,8 @@ class Window(QWidget):
         self.activateWindow()
         self.focus_field()
         self.e.visible = True
+        if self.e.model.cache is None and not self.e.busy:
+            self.e.model.reset_cache(True)
         self.e.refresh()
         self.retry()
 
@@ -302,6 +339,7 @@ class Window(QWidget):
         event.ignore()
         self.hide()
         self.e.visible = False
+        self.e.model.reset_cache()
         self.e.invalidate()
         self.timer.stop()
         if not self.e.config["background"]:
@@ -315,8 +353,14 @@ class Window(QWidget):
             self.close()
 
     def eventFilter(self, obj, event):
+        if (
+            event.type() in (QEvent.Wheel, QEvent.MouseButtonPress)
+            and obj is self.list.viewport()
+        ):
+            self.keep_selection()
         if event.type() == QEvent.KeyPress and event.key() in (Qt.Key_Down, Qt.Key_Up):
             if n := self.list.count():
+                self.keep_selection()
                 self.list.setCurrentRow(
                     (self.list.currentRow() + (1 if event.key() == Qt.Key_Down else -1))
                     % n
@@ -336,7 +380,7 @@ class Window(QWidget):
         n = self.list.count()
         state = (
             "Searching…"
-            if self.pending
+            if self.pending or (self.refining and not n)
             else (
                 f"{n} matching source" + ("s" if n != 1 else "")
                 if n
@@ -345,6 +389,7 @@ class Window(QWidget):
         )
         notes = [
             state if q else "",
+            "Checking meaning…" if self.refining else "",
             "Sample library" if cfg["sample"] else "",
             self.note,
         ]
@@ -371,9 +416,9 @@ class Window(QWidget):
         self.setFixedHeight(self.panel.layout().sizeHint().height() + 36)
 
     def reset_results(self):
+        self.refining = False
         if self.dialog:
             self.dialog.reject()
-        self.previous = None
         self.list.clear()
         self.pending = bool(self.field.text().strip())
         self.layout_panel()
@@ -381,8 +426,10 @@ class Window(QWidget):
 
     def typed(self, *args):
         self.e.invalidate()
-        self.reset_results()
-        self.timer.start()
+        if not self.pending or not self.field.text().strip():
+            self.reset_results()
+        if self.pending:
+            self.timer.start()
 
     def retry(self):
         if self.isVisible() and self.field.text().strip() and not self.dialog:
@@ -397,11 +444,29 @@ class Window(QWidget):
             self.populate(n, [])
             self.message.setText(message)
 
-    def populate(self, n, hits):
+    def preview(self, n, hits, candidates):
+        self.populate(n, hits, refining=True)
+
+    def refined(self, n, hits):
         if n != self.e.generation or self.dialog:
             return
+        self.refining = False
+        if hits is None:
+            self.status("Using keywords · Check model in Settings")
+        else:
+            self.populate(n, hits)
+
+    def keep_selection(self):
+        if self.refining:
+            self.e.invalidate()
+            self.refining = False
+            self.layout_panel()
+
+    def populate(self, n, hits, refining=False):
+        if n != self.e.generation or self.dialog:
+            return
+        self.refining = refining
         self.pending = False
-        self.previous = None
         self.list.clear()
         for hit in hits:
             self.add(hit, self.list.count())
@@ -413,42 +478,39 @@ class Window(QWidget):
     def add(self, hit, index):
         item = QListWidgetItem()
         item.setSizeHint(QSize(0, 85))
+        item.setData(Qt.UserRole, hit)
+        item.setData(
+            Qt.AccessibleTextRole, f"{hit.passage.title}, {hit.match}, {hit.reference}"
+        )
+        if hit.more:
+            item.setToolTip("Alt+Right to show more matches")
         self.list.insertItem(index, item)
-        self.list.setItemWidget(item, Row(self, hit))
 
-    def select(self, index):
-        if self.previous:
-            self.previous.select(False)
-        self.previous = (
-            self.list.itemWidget(self.list.item(index)) if index >= 0 else None
-        )
-        if self.previous:
-            self.previous.select(True)
-
-    def row_index(self, row):
-        return next(
-            i
-            for i in range(self.list.count())
-            if self.list.itemWidget(self.list.item(i)) is row
-        )
-
-    def expand(self, row):
-        index = self.row_index(row)
+    def expand(self, index):
+        item = self.list.item(index)
+        if not item:
+            return
+        hit = item.data(Qt.UserRole)
+        if not hit.more:
+            return
+        self.keep_selection()
         self.list.setCurrentRow(index)
-        for i, hit in enumerate(row.hit.more[:30], 1):
-            self.add(hit, index + i)
-        row.hit.more = row.hit.more[30:]
-        row.more.setText(f"+{len(row.hit.more)}")
-        row.more.setVisible(bool(row.hit.more))
+        for i, extra in enumerate(hit.more[:30], 1):
+            self.add(extra, index + i)
+        hit.more = hit.more[30:]
+        if not hit.more:
+            item.setToolTip("")
+        self.list.viewport().update()
         self.layout_panel()
 
-    def open_hit(self, row=None):
-        row = row or self.previous
-        if not row or self.dialog:
+    def open_hit(self, item=None):
+        item = item or self.list.currentItem()
+        if not item or self.dialog:
             return
-        self.list.setCurrentRow(self.row_index(row))
+        self.keep_selection()
+        self.list.setCurrentItem(item)
         self.timer.stop()
-        self.dialog = Reader(self, row.hit)
+        self.dialog = Reader(self, item.data(Qt.UserRole))
         self.dialog.finished.connect(self.back)
         self.dialog.open()
 

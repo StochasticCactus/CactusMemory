@@ -9,7 +9,7 @@
 
 ## Staging a release
 
-An authorized maintainer can push a matching version tag, for example `v0.2.1`, on the reviewed commit. The workflow tests Linux and macOS, builds their packages, verifies checksums and uploads short-lived artifacts. Only a version tag triggers the draft job. It verifies the version, checks both archives, adds the project source from Git, writes SHA256SUMS and stages a draft prerelease. Tag builds require artifact storage and permission to create releases. An existing draft is never overwritten automatically.
+An authorized maintainer can push a matching version tag, for example `v0.2.2`, on the reviewed commit. The workflow tests Linux and macOS, builds their packages, verifies checksums and uploads short-lived artifacts. Only a version tag triggers the draft job. It verifies the version, checks both archives, adds the project source from Git, writes SHA256SUMS and stages a draft prerelease. Tag builds require artifact storage and permission to create releases. An existing draft is never overwritten automatically.
 
 Check the downloaded manifest and archives, attach the required third-party source and notices, and review the [beta notes](beta.md). Decide separately whether to publish and whether to change repository visibility. No workflow changes repository visibility or publishes the draft.
 
