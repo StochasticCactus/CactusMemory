@@ -27,6 +27,9 @@ cactusmemory = "cactusmemory.app:main"
 requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
+[tool.setuptools]
+packages = ["cactusmemory"]
+
 [dependency-groups]
 dev = ["pytest>=8","pytest-qt>=4.4","reportlab>=4.2","pyinstaller>=6.15","psutil>=6","ruff>=0.12"]
 
