@@ -4,16 +4,16 @@
 
 ![CactusMemory showing four sample sources for entropy](docs/screens/search-732.png)
 
-## Install with pip
+## Install from PyPI
 
-In a **Python 3.12** environment on Linux x86-64 or Apple silicon macOS, install the current GitHub version and start the app.
+Use **Python 3.12** on Linux x86-64 or Apple silicon macOS. Install CactusMemory from [PyPI](https://pypi.org/project/cactusmemory/) and launch it.
 
 ```sh
-python -m pip install https://github.com/StochasticCactus/CactusMemory/archive/refs/heads/main.zip
+pip install cactusmemory
 cactusmemory
 ```
 
-The command works without a local checkout or installer script. [Create a Conda environment or update an existing installation](docs/wiki/Installation.md).
+[Create a Conda environment or update an existing installation](docs/wiki/Installation.md).
 
 ## Try it
 

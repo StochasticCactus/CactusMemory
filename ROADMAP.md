@@ -3,7 +3,7 @@
 ## Python package
 
 - [x] Document direct pip installation and add a wheel check outside the source tree.
-- [ ] Publish the first PyPI release and verify a clean `pip install cactusmemory`.
+- [x] Publish the first PyPI release and verify a clean `pip install cactusmemory`.
 
 ## 0.2.2 · Search responsiveness
 

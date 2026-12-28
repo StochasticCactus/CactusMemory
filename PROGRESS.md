@@ -1,10 +1,10 @@
-# Handoff · 26 December 2026
+# Handoff · 28 December 2026
 
 ## Python package
 
-The README uses pip with the public GitHub archive. The wheel exposes `cactusmemory` and `python -m cactusmemory`. The [Python package workflow](.github/workflows/pypi.yml) builds the wheel from the source distribution and tests it outside the checkout. Publishing requires a manual run on main with a matching version and a configured PyPI publisher. See the [release steps](docs/release.md#publishing-the-python-package).
+CactusMemory 0.2.2 is available on [PyPI](https://pypi.org/project/cactusmemory/). The README and installation guide use `pip install cactusmemory`. The wheel exposes `cactusmemory` and `python -m cactusmemory`. The [Python package workflow](.github/workflows/pypi.yml) builds the wheel from the source distribution and tests it outside the checkout. Publishing requires a manual run on main with a matching version and a configured PyPI publisher. See the [release steps](docs/release.md#publishing-the-python-package).
 
-Built on Fedora x86-64 with Python 3.12 using `python -m build`. Both distributions passed `python -m twine check --strict dist/*`. This is separate from uploading to PyPI or testing a physical desktop.
+Built on Fedora x86-64 with Python 3.12 using `python -m build`. Both distributions passed `python -m twine check --strict dist/*`. In a fresh Python 3.12 environment on Debian 13 x86-64 outside the checkout, `pip install cactusmemory` installed 0.2.2 from PyPI. `pip check`, `cactusmemory --help` and `QT_QPA_PLATFORM=offscreen cactusmemory --smoke example.pdf` passed with a synthetic PDF. This check did not cover a physical desktop or macOS.
 
 ## 0.2.2 · Search responsiveness
 

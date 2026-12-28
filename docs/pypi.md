@@ -7,7 +7,7 @@ Find a page in a PDF, a line of code or a notebook cell by searching folders on 
 Use a Python 3.12 environment.
 
 ```sh
-python -m pip install cactusmemory
+pip install cactusmemory
 cactusmemory
 ```
 

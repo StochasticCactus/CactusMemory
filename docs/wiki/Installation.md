@@ -1,6 +1,6 @@
 # Installation and updates
 
-## Install with pip
+## Install from PyPI
 
 Use Python 3.12 on Linux x86-64 or Apple silicon macOS. If you already have a suitable environment, skip the Conda step.
 
@@ -9,18 +9,26 @@ conda create -n cactusmemory python=3.12 pip
 conda activate cactusmemory
 ```
 
-Install from the public GitHub archive and launch the app.
+Install CactusMemory from [PyPI](https://pypi.org/project/cactusmemory/) and launch it.
 
 ```sh
-python -m pip install https://github.com/StochasticCactus/CactusMemory/archive/refs/heads/main.zip
+pip install cactusmemory
 cactusmemory
 ```
 
 Choose **Try sample library** and search for `entropy`. The optional meaning model downloads only after confirmation. For future sessions, activate the same environment and run `cactusmemory`. The pip package installs a command. The Linux archive below also provides an optional desktop launcher.
 
-Quit CactusMemory through Settings before updating. To update from GitHub, repeat the install command with `--upgrade` after `install`. To uninstall from the active environment, run `python -m pip uninstall cactusmemory`. The local profile stays on disk.
-
 Linux desktops need OpenGL, XKB, font and XCB libraries.
+
+## Update or uninstall with pip
+
+Choose **Settings → Quit CactusMemory** and activate the environment where you installed the app. To update to the latest release on PyPI, run the following command.
+
+```sh
+pip install --upgrade cactusmemory
+```
+
+To uninstall, run `pip uninstall cactusmemory`. Your local profile stays on disk.
 
 ## From a beta archive
 
