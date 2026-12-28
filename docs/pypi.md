@@ -4,7 +4,7 @@ Find a page in a PDF, a line of code or a notebook cell by searching folders on 
 
 ## Install and run
 
-Use a Python 3.12 environment.
+We recommend a dedicated Python 3.12 environment. Activate your Conda environment or Python virtual environment before installing.
 
 ```sh
 pip install cactusmemory

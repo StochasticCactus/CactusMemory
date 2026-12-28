@@ -2,7 +2,8 @@
 
 ## Python package
 
-- [x] Document direct pip installation and add a wheel check outside the source tree.
+- [x] Document pip installation with Conda or `venv`, the optional Linux source build and desktop launcher.
+- [x] Check the wheel outside the source tree.
 - [x] Publish the first PyPI release and verify a clean `pip install cactusmemory`.
 
 ## 0.2.2 · Search responsiveness
