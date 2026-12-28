@@ -6,14 +6,14 @@
 
 ## Install from PyPI
 
-Use **Python 3.12** on Linux x86-64 or Apple silicon macOS. Install CactusMemory from [PyPI](https://pypi.org/project/cactusmemory/) and launch it.
+On Linux x86-64 or Apple silicon macOS, we recommend a dedicated **Python 3.12** environment. [Set up Conda or venv](docs/wiki/Installation.md#install-from-pypi), then install CactusMemory from [PyPI](https://pypi.org/project/cactusmemory/) in that environment.
 
 ```sh
 pip install cactusmemory
 cactusmemory
 ```
 
-[Create a Conda environment or update an existing installation](docs/wiki/Installation.md).
+[Update or uninstall CactusMemory](docs/wiki/Installation.md#update-or-uninstall).
 
 ## Try it
 
@@ -29,13 +29,11 @@ Choose **Try sample library** and search for `entropy`. Select a result with the
 
 Open the [wiki](docs/wiki/Home.md) for setup and troubleshooting, or read the [search guide](docs/search.md) for syntax and file formats.
 
-## Desktop beta
+## Optional desktop builds
 
-The beta targets **Linux x86-64** and **Apple silicon macOS**. Check [release status](PROGRESS.md) before downloading a build. The macOS app has no Developer ID signature or notarization.
+On Linux, you can [build a standalone app from source](docs/wiki/Installation.md#optional-linux-build-from-source). After the build succeeds, `sh install.sh` in `dist/cactusmemory/` adds a menu entry and command shortcut. Skip this step for pip installations.
 
-- On Linux, extract the whole archive into a permanent folder. Run the executable inside it. To install a desktop entry and command, run `sh install.sh` there.
-- On macOS, extract the ZIP and open CactusMemory.app. If Gatekeeper blocks it, use pip as shown above.
-- When updating, first choose **Settings → Quit CactusMemory**. Extract into a fresh folder. The profile is stored separately. Rerun the Linux installer to update your launcher.
+For an existing macOS beta archive, see [macOS on Apple silicon](docs/wiki/Installation.md#macos-on-apple-silicon).
 
 ## What stays local
 
