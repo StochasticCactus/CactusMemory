@@ -1,5 +1,11 @@
 # Handoff · 28 December 2026
 
+## Scientific retrieval benchmark
+
+The [benchmark guide](docs/science.md) records results for 108 paired English and Portuguese searches over 18 public English PDFs. The corpus and model are opt-in. The app's ranking and index format are unchanged. The [manifest](scripts/science.json) pins each PDF and keeps paired queries together by paper.
+
+On Debian 13 x86-64 with Python 3.12, `uv run --locked python -m scripts.science --split all` with verified E5 indexed 962 passages. Hybrid search ranked the intended paper first for 28/54 Portuguese queries and 51/54 English queries. The isolated semantic pass ranked it first for 33/54 and 51/54 respectively. Ruff checks and 47 offscreen tests passed with the real model. This measures backend retrieval on a small scientific collection. Desktop interaction and larger personal libraries remain untested here.
+
 ## Python package
 
 The installation guide recommends Conda or `venv` with Python 3.12. The Linux source build and menu launcher are optional. On Debian 13 x86-64, `uv sync --locked` and `uv run --locked python scripts/build.py` succeeded. The packaged PDF smoke test and archive checksum passed. Running `sh install.sh` from `dist/cactusmemory/` with a temporary home directory created the icon, desktop entry and working command link. This check did not cover a graphical desktop or Conda.

@@ -1,0 +1,618 @@
+[
+  {
+    "id": "2103.12389",
+    "version": 2,
+    "sha256": "0b1c473327f3912273d98bcbf1f8f257cd8d2a46fbf6aedf72770e5dcebe0115",
+    "split": "dev",
+    "cases": [
+      {
+        "pages": [
+          1,
+          2,
+          6,
+          10
+        ],
+        "pt": "Como o quadrupolo da água explica a diferença de solvatação entre cátions e ânions do mesmo tamanho?",
+        "en": "How does the water quadrupole explain why equally sized cations and anions are solvated differently?"
+      },
+      {
+        "pages": [
+          6,
+          7
+        ],
+        "pt": "O que acontece se eu fixar o dipolo de uma molécula de água e deixar o quadrupolo flutuar?",
+        "en": "What happens if I hold the dipole of one water molecule fixed and let its quadrupole fluctuate?"
+      },
+      {
+        "pages": [
+          1,
+          2,
+          6,
+          10
+        ],
+        "pt": "solvatacao assimetrica de cations e anions pelo quadrupolo",
+        "en": "asymmetric solvation of cations and anions by the quadrupole"
+      }
+    ]
+  },
+  {
+    "id": "2107.12042",
+    "version": 1,
+    "sha256": "82df14e4c07a82ec616408688a0927647f99f27b7fc6c1194b28f418e1304582",
+    "split": "test",
+    "cases": [
+      {
+        "pages": [
+          4,
+          11
+        ],
+        "pt": "Como medir o tempo que uma molécula de água demora para sair da primeira camada de hidratação?",
+        "en": "How do I measure how long a water molecule takes to leave the first hydration shell?"
+      },
+      {
+        "pages": [
+          5,
+          6,
+          7
+        ],
+        "pt": "Por que faz diferença se o número de moléculas de água ao redor do íon é primo?",
+        "en": "Why does it matter whether the number of water molecules around the ion is prime?"
+      },
+      {
+        "pages": [
+          4,
+          11
+        ],
+        "pt": "tempo de permanência da água na camada de hidratação",
+        "en": "water residence time in the hydration shell"
+      }
+    ]
+  },
+  {
+    "id": "2008.01048",
+    "version": 2,
+    "sha256": "7b0e945bd68944cdf429d5c7dbbbe115ffbd6360338f9bc25669766d8ba060ce",
+    "split": "dev",
+    "cases": [
+      {
+        "pages": [
+          1,
+          7,
+          8
+        ],
+        "pt": "É a estrutura local da água que faz os ânions preferirem a superfície em contato com o ar?",
+        "en": "Is local water structure responsible for anions preferring the surface exposed to air?"
+      },
+      {
+        "pages": [
+          1,
+          6,
+          7
+        ],
+        "pt": "Como o tamanho de uma cavidade neutra afeta o potencial elétrico na interface entre água e ar?",
+        "en": "How does the size of a neutral cavity affect the electrical potential at the air and water interface?"
+      },
+      {
+        "pages": [
+          1,
+          7,
+          8
+        ],
+        "pt": "preferência de ânions pela superfície da água",
+        "en": "anion preference for the water surface"
+      }
+    ]
+  },
+  {
+    "id": "1504.00414",
+    "version": 2,
+    "sha256": "3f978c65ee0db70a430557720b676264d6632009cfc4ef77c9f8f1848ace0055",
+    "split": "test",
+    "cases": [
+      {
+        "pages": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "pt": "Dá para medir a assimetria de hidratação de cargas usando pares de moléculas sem carga líquida?",
+        "en": "Can we measure charge hydration asymmetry using pairs of molecules with no net charge?"
+      },
+      {
+        "pages": [
+          5,
+          6
+        ],
+        "pt": "Qual modelo de água reproduziu melhor a assimetria experimental dos pares de moléculas neutras?",
+        "en": "Which water model best reproduced the experimental asymmetry of the neutral molecule pairs?"
+      },
+      {
+        "pages": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "pt": "assimetria de hidratacao com moleculas neutras",
+        "en": "hydration asymmetry with neutral molecules"
+      }
+    ]
+  },
+  {
+    "id": "1702.05203",
+    "version": 2,
+    "sha256": "a50fea853476e7497c0b3b0822293017165c7bc14ff0912eda4bb48a143e896f",
+    "split": "dev",
+    "cases": [
+      {
+        "pages": [
+          7,
+          23,
+          24
+        ],
+        "pt": "O que muda no potencial de Bethe se eu deslocar a origem da molécula de água?",
+        "en": "What happens to the Bethe potential if I move the origin of the water molecule?"
+      },
+      {
+        "pages": [
+          5,
+          6
+        ],
+        "pt": "Qual parte do potencial de superfície eu consigo calcular simulando só água no volume, sem criar uma interface?",
+        "en": "Which part of the surface potential can I compute by simulating bulk water without an interface?"
+      },
+      {
+        "pages": [
+          7,
+          23,
+          24
+        ],
+        "pt": "potencial de Bethe e escolha da origem",
+        "en": "Bethe potential and choice of origin"
+      }
+    ]
+  },
+  {
+    "id": "2206.12319",
+    "version": 1,
+    "sha256": "33f3f6fa4a7fe8e6e2c36fac8ce3dd64d6519c32b7e6312da997b196a733c3cf",
+    "split": "test",
+    "cases": [
+      {
+        "pages": [
+          1,
+          9,
+          13
+        ],
+        "pt": "A hidratação dos haletos pesados fica mais simétrica em solução do que em aglomerados isolados?",
+        "en": "Does hydration of heavy halides become more symmetric in bulk solution than in isolated clusters?"
+      },
+      {
+        "pages": [
+          1,
+          12
+        ],
+        "pt": "Por que uma camada de água assimétrica complica o cálculo da contribuição externa na teoria quase química?",
+        "en": "Why does an uneven layer of water complicate the outer shell calculation in quasi-chemical theory?"
+      },
+      {
+        "pages": [
+          1,
+          9,
+          13
+        ],
+        "pt": "hidratacao de haletos em clusters e em solucao",
+        "en": "halide hydration in clusters and in solution"
+      }
+    ]
+  },
+  {
+    "id": "0906.4077",
+    "version": 2,
+    "sha256": "b148da9ef22cc4cc45ecdc3ea1f08ad329366185acab31045548b4aa5496587e",
+    "split": "dev",
+    "cases": [
+      {
+        "pages": [
+          1,
+          6,
+          11
+        ],
+        "pt": "Onde compararam a soma das energias de hidratação de lítio e cloreto calculadas por dinâmica ab initio com o experimento?",
+        "en": "Where did they compare the combined hydration energies of lithium and chloride from ab initio dynamics with experiment?"
+      },
+      {
+        "pages": [
+          12
+        ],
+        "pt": "Em qual tabela estão os resultados da integração termodinâmica para hidratar prata e mudar a carga do níquel?",
+        "en": "Which table reports thermodynamic integration results for hydrating silver and changing the charge of nickel?"
+      },
+      {
+        "pages": [
+          12
+        ],
+        "pt": "energia de hidratação de prata e níquel na tabela",
+        "en": "silver and nickel hydration energy table"
+      }
+    ]
+  },
+  {
+    "id": "1707.05453",
+    "version": 1,
+    "sha256": "b314adcb862b1c4df5f417ddfcd9b321e5a634896cdbca99447ec1de627a144f",
+    "split": "dev",
+    "cases": [
+      {
+        "pages": [
+          4,
+          5,
+          8,
+          9
+        ],
+        "pt": "Por que o perfil de energia livre da arginina ficou assimétrico se os dois lados da bicamada são iguais?",
+        "en": "Why was the arginine free energy profile asymmetric when both sides of the bilayer were identical?"
+      },
+      {
+        "pages": [
+          5,
+          6
+        ],
+        "pt": "Como verificaram se a arginina no centro da membrana tinha a mesma chance de sair por cada lado?",
+        "en": "How did they test whether arginine at the membrane center was equally likely to exit on either side?"
+      },
+      {
+        "pages": [
+          4,
+          5,
+          8,
+          9
+        ],
+        "pt": "PMF assimétrico da arginina na bicamada",
+        "en": "asymmetric arginine PMF in the bilayer"
+      }
+    ]
+  },
+  {
+    "id": "1803.04714",
+    "version": 2,
+    "sha256": "0d144a49c3692714b666375a0b0cf19c2440c04d8823a768ad1fb4d101ae2899",
+    "split": "test",
+    "cases": [
+      {
+        "pages": [
+          1,
+          2,
+          3
+        ],
+        "pt": "Por que a difusão lateral dos lipídios aumenta quando alargo a caixa de simulação?",
+        "en": "Why do lipids diffuse faster sideways when I make the simulation box wider?"
+      },
+      {
+        "pages": [
+          1,
+          3,
+          4
+        ],
+        "pt": "Como extrapolar a difusão para uma membrana infinita e obter a viscosidade superficial dos lipídios?",
+        "en": "How can I extrapolate diffusion to an infinite membrane and obtain the lipid surface viscosity?"
+      },
+      {
+        "pages": [
+          1,
+          2,
+          3
+        ],
+        "pt": "efeito do tamanho da caixa na difusao de lipideos",
+        "en": "box size effect on lipid diffusion"
+      }
+    ]
+  },
+  {
+    "id": "cond-mat/0406149",
+    "version": 1,
+    "sha256": "0f0f53134796dd12d01f181f6ea28a9be1bb8943a90daf200cbd28b812744cb4",
+    "split": "test",
+    "cases": [
+      {
+        "pages": [
+          1,
+          2,
+          7,
+          8
+        ],
+        "pt": "Como as flutuações da borda do poro alteram a tensão de linha da membrana?",
+        "en": "How do fluctuations of the pore rim change the membrane line tension?"
+      },
+      {
+        "pages": [
+          1,
+          2,
+          8
+        ],
+        "pt": "Um poro pode se abrir espontaneamente numa membrana pouco tensionada quando a temperatura aumenta?",
+        "en": "Can a pore open spontaneously in a membrane under low tension as temperature rises?"
+      },
+      {
+        "pages": [
+          1,
+          2,
+          7,
+          8
+        ],
+        "pt": "flutuações do poro e tensão de linha",
+        "en": "pore fluctuations and line tension"
+      }
+    ]
+  },
+  {
+    "id": "2302.11745",
+    "version": 1,
+    "sha256": "23a23e83f49c1f0e92e2bdd96ef2cebd38bc50e236e5cd6e173e02a2c88dd7b5",
+    "split": "dev",
+    "cases": [
+      {
+        "pages": [
+          1,
+          4,
+          5
+        ],
+        "pt": "Quando comprimo uma membrana circular, como a fixação da borda muda a forma como ela se dobra?",
+        "en": "When I compress a circular membrane, how does fixing its edge change the way it buckles?"
+      },
+      {
+        "pages": [
+          1,
+          5
+        ],
+        "pt": "Como estimar o módulo de curvatura gaussiana a partir da flambagem de uma membrana?",
+        "en": "How can I estimate the Gaussian curvature modulus from membrane buckling?"
+      },
+      {
+        "pages": [
+          1,
+          5
+        ],
+        "pt": "flambagem e curvatura gaussiana da membrana",
+        "en": "membrane buckling and Gaussian curvature"
+      }
+    ]
+  },
+  {
+    "id": "0801.1426",
+    "version": 3,
+    "sha256": "c525f9a7e75d3897f5519be4ce48d8b44f0aba88ea979a922e36759e76152032",
+    "split": "dev",
+    "cases": [
+      {
+        "pages": [
+          1,
+          2,
+          4,
+          5
+        ],
+        "pt": "Como combinar medidas de pinça óptica em forças diferentes para obter o potencial de força média de um grampo de DNA?",
+        "en": "How can I combine optical tweezer measurements at different forces to obtain the potential of mean force of a DNA hairpin?"
+      },
+      {
+        "pages": [
+          1,
+          2
+        ],
+        "pt": "Qual era o artigo original que eliminava o viés dos histogramas ao estimar energias livres em vários estados de equilíbrio?",
+        "en": "Which original paper eliminated histogram binning bias when estimating free energies across many equilibrium states?"
+      },
+      {
+        "pages": [
+          1,
+          2,
+          4,
+          5
+        ],
+        "pt": "PMF de DNA com pinça óptica",
+        "en": "DNA PMF with optical tweezers"
+      }
+    ]
+  },
+  {
+    "id": "1704.00891",
+    "version": 4,
+    "sha256": "b900107f96b15dd1d62f23d27984ef2473fb1e29687c3ee76a48287a9dde7d67",
+    "split": "test",
+    "cases": [
+      {
+        "pages": [
+          2,
+          3,
+          5
+        ],
+        "pt": "Como interpretar o MBAR como amostragem por importância de uma mistura de distribuições?",
+        "en": "How can I interpret MBAR as importance sampling from a mixture of distributions?"
+      },
+      {
+        "pages": [
+          4
+        ],
+        "pt": "Onde está a figura que mostra como misturar amostras de cinco distribuições ajuda a cobrir a coordenada toda?",
+        "en": "Where is the figure showing how mixing samples from five distributions helps cover the entire coordinate range?"
+      },
+      {
+        "pages": [
+          2,
+          3,
+          5
+        ],
+        "pt": "MBAR como mistura de distribuicoes",
+        "en": "MBAR as a mixture of distributions"
+      }
+    ]
+  },
+  {
+    "id": "0803.4060",
+    "version": 1,
+    "sha256": "da37ab12851296436847e2a32f889b6d13e04f85582aec5dac2bf1a516c04a97",
+    "split": "dev",
+    "cases": [
+      {
+        "pages": [
+          1,
+          2,
+          3
+        ],
+        "pt": "Qual termostato multiplica todas as velocidades pelo mesmo fator aleatório para gerar o ensemble canônico?",
+        "en": "Which thermostat multiplies all velocities by the same random factor to sample the canonical ensemble?"
+      },
+      {
+        "pages": [
+          4,
+          5,
+          7
+        ],
+        "pt": "Como usar a deriva da energia efetiva para saber se o passo de integração do termostato é grande demais?",
+        "en": "How can I use effective energy drift to tell if the thermostat integration step is too large?"
+      },
+      {
+        "pages": [
+          1,
+          2,
+          3
+        ],
+        "pt": "termostato de reescala aleatória de velocidades",
+        "en": "random velocity rescaling thermostat"
+      }
+    ]
+  },
+  {
+    "id": "0803.3861",
+    "version": 1,
+    "sha256": "6f05444802d71c318be94da71cd661a56d02092b8f006e11eb03ab759115a175",
+    "split": "test",
+    "cases": [
+      {
+        "pages": [
+          1,
+          2
+        ],
+        "pt": "Em qual variante da metadinâmica as gaussianas vão ficando menores nas regiões já visitadas?",
+        "en": "In which variant of metadynamics do the Gaussian hills shrink in regions already explored?"
+      },
+      {
+        "pages": [
+          2,
+          3
+        ],
+        "pt": "Como a taxa inicial de deposição afeta a reconstrução da superfície de energia livre do dipeptídeo de alanina?",
+        "en": "How does the initial deposition rate affect reconstruction of the alanine dipeptide free energy surface?"
+      },
+      {
+        "pages": [
+          1,
+          2
+        ],
+        "pt": "gaussianas cada vez menores na metadinâmica",
+        "en": "shrinking Gaussian hills in metadynamics"
+      }
+    ]
+  },
+  {
+    "id": "1108.5783",
+    "version": 2,
+    "sha256": "db184469c1a6f5a071b7bc19eb0105b6b5d8f9ec2747533e0b7f2fc6e056ce22",
+    "split": "dev",
+    "cases": [
+      {
+        "pages": [
+          1,
+          2,
+          3
+        ],
+        "pt": "Por que o estimador de Jarzynski passa a ter viés quando aumento o sistema sem aumentar o número de medidas de trabalho?",
+        "en": "Why does the Jarzynski estimator become biased when I increase system size without collecting more work measurements?"
+      },
+      {
+        "pages": [
+          9,
+          10
+        ],
+        "pt": "Onde derivaram a transição do estimador de energia livre para uma distribuição gaussiana de trabalho?",
+        "en": "Where did they derive the transition in the free energy estimator for a Gaussian work distribution?"
+      },
+      {
+        "pages": [
+          1,
+          2,
+          3
+        ],
+        "pt": "vies de Jarzynski em sistemas grandes",
+        "en": "Jarzynski bias in large systems"
+      }
+    ]
+  },
+  {
+    "id": "2107.09369",
+    "version": 1,
+    "sha256": "305c7e7a3fb5433c2bf2e0ff918be8429d76a18aedd7765be0d3bdb384ae3fb4",
+    "split": "test",
+    "cases": [
+      {
+        "pages": [
+          5,
+          10,
+          11,
+          13
+        ],
+        "pt": "Como estimar barras de erro para a autocorrelação das velocidades reamostrando átomos e origens de tempo?",
+        "en": "How do I get error bars on the velocity autocorrelation by resampling atoms and time origins?"
+      },
+      {
+        "pages": [
+          12,
+          13
+        ],
+        "pt": "Como usaram o bootstrap para testar a aproximação de Darken na difusão de uma mistura iônica?",
+        "en": "How did they use the bootstrap to test the Darken approximation for diffusion in an ionic mixture?"
+      },
+      {
+        "pages": [
+          12,
+          13
+        ],
+        "pt": "bootstrap da relação de Darken",
+        "en": "bootstrap of the Darken relation"
+      }
+    ]
+  },
+  {
+    "id": "2006.07104",
+    "version": 4,
+    "sha256": "38cfd196ef19879c22e7588d10695cdb42a7883b43ed3576ae61ad410947851e",
+    "split": "test",
+    "cases": [
+      {
+        "pages": [
+          1,
+          7,
+          8,
+          22
+        ],
+        "pt": "Por que é melhor rodar várias réplicas independentes para quantificar a incerteza em dinâmica molecular?",
+        "en": "Why run several independent replicas to quantify uncertainty in molecular dynamics?"
+      },
+      {
+        "pages": [
+          20
+        ],
+        "pt": "Qual era a distribuição das distâncias percorridas por flocos de grafeno deslizando sobre grafite?",
+        "en": "What distribution described the distances traveled by graphene flakes sliding on graphite?"
+      },
+      {
+        "pages": [
+          20
+        ],
+        "pt": "distancia percorrida por flocos de grafeno",
+        "en": "distance traveled by graphene flakes"
+      }
+    ]
+  }
+]
