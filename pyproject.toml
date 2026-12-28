@@ -1,6 +1,6 @@
 [project]
 name = "cactusmemory"
-version = "0.2.2"
+version = "0.2.3"
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
 readme = "docs/pypi.md"
@@ -42,6 +42,10 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["cactusmemory"]
+
+[tool.setuptools.data-files]
+"share/applications" = ["scripts/org.cactusmemory.CactusMemory.desktop"]
+"share/icons/hicolor/scalable/apps" = ["scripts/cactusmemory.svg"]
 
 [dependency-groups]
 dev = ["pytest>=8","pytest-qt>=4.4","reportlab>=4.2","pyinstaller>=6.15","psutil>=6","ruff>=0.12"]

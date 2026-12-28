@@ -5,5 +5,5 @@ Comment=Search your local scientific library
 Exec=cactusmemory --show
 Icon=cactusmemory
 Terminal=false
-Categories=Utility;Education;
+Categories=Utility;
 StartupNotify=true

@@ -1,5 +1,10 @@
 # Roadmap
 
+## 0.2.3 · Linux launcher
+
+- [x] Include the desktop entry and icon in the wheel and register an environment-specific launcher on first desktop use.
+- [ ] Verify the menu entry and icon in a live Fedora desktop session with Conda and `venv`.
+
 ## Python package
 
 - [x] Document pip installation with Conda or `venv`, the optional Linux source build and desktop launcher.

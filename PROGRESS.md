@@ -1,5 +1,11 @@
 # Handoff · 28 December 2026
 
+## 0.2.3 · Linux launcher (unreleased)
+
+The wheel includes the Linux desktop entry and icon. The first X11 or Wayland launch registers a user menu entry pointing to the installed command. Run `cactusmemory --remove-launcher` before removing an isolated environment. The standalone build retains its own installer.
+
+On Debian 13 x86-64 with Python 3.12, `QT_QPA_PLATFORM=offscreen uv run --locked pytest -q` passed 46 tests and skipped two model tests. Ruff lint and format checks passed. Built the wheel from its source distribution with `uv build` and installed it in a clean virtual environment with a space in its path. The PDF smoke test and `pip check` passed. With an isolated user data directory and a simulated X11 platform name, the app registered a launcher that passed `desktop-file-validate`. GIO found the entry and launched the offscreen app without environment activation. Removal passed. Conda and a physical desktop were not tested locally.
+
 ## Python package
 
 The installation guide recommends Conda or `venv` with Python 3.12. The Linux source build and menu launcher are optional. On Debian 13 x86-64, `uv sync --locked` and `uv run --locked python scripts/build.py` succeeded. The packaged PDF smoke test and archive checksum passed. Running `sh install.sh` from `dist/cactusmemory/` with a temporary home directory created the icon, desktop entry and working command link. This check did not cover a graphical desktop or Conda.
