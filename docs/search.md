@@ -17,6 +17,12 @@ Type a query into the main window. Try these with your own indexed folders.
 
 Filters combine with AND. Use a leading minus to invert a filter. Type and language refer to the format name or extension. Code covers source files and SLURM scripts. A notebook is its own format. Paths use case- and accent-insensitive substrings. `exclude:old` means `-path:old`. Dates use the cached modification time, including the start day and excluding the end day. For a literal search that looks like a filter, quote it. Filters alone return the first passage of each matching file in path order, up to 50 files. With meaning enabled, only the search text goes to E5. Quoting the entire text requests a literal search.
 
+## How multiword searches are ranked
+
+With **Search by meaning** enabled, the final ranking favors passages near the top of the model's results. It gives extra credit for covering more of the words in your query. For example, a passage containing `átomo` and `sólido` can get credit for `átomos` and `sólidos`. This handles some regular plurals in the ranking step. It does not expand the initial keyword search.
+
+One other distinct passage can help a source move up the list. Open **+N** to see the other matches. Exact filenames and titles keep priority. Quoting the entire query still bypasses semantic ranking. The change uses the existing index and model.
+
 ## Choosing formats
 
 Settings → File formats → Apply formats changes both the sample and personal libraries. Disabling a format deletes its cached results, even during pause. Enabling it takes effect on the next scan. The original PDF, Markdown, plain text, LaTeX, Jupyter, Python, C, C++, Rust, Shell and Fortran formats start enabled. Hover over each checkbox to see its extensions.

@@ -6,6 +6,10 @@
 - [x] Check the wheel outside the source tree.
 - [x] Publish the first PyPI release and verify a clean `pip install cactusmemory`.
 
+## Multiword search ranking
+
+- [x] Score distinct query terms and supporting passages during semantic refinement. Check source order and displayed pages separately on Portuguese and English queries.
+
 ## 0.2.2 · Search responsiveness
 
 - [x] Return keyword and filename matches while meaning search runs independently.
