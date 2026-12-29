@@ -11,6 +11,8 @@ pip install cactusmemory
 cactusmemory
 ```
 
+On Linux, the first desktop launch adds **CactusMemory** to your applications menu. Keep the environment in place. You can then launch the app from the menu without opening a terminal.
+
 Choose **Try sample library**, search for `entropy` and press Enter to open a result. To search your files, switch to **Settings → My library** and select a folder. Try `type:pdf "free energy"` or `lang:fortran histogram`.
 
 ![Search results for entropy in the sample library](https://raw.githubusercontent.com/StochasticCactus/CactusMemory/main/docs/screens/search-732.png)

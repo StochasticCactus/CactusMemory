@@ -13,6 +13,8 @@ pip install cactusmemory
 cactusmemory
 ```
 
+**Linux desktop launcher (0.2.3 and later).** Start `cactusmemory` once from the activated environment. After that, open **CactusMemory** from your applications menu without activating the environment. Keep the environment in place.
+
 [Update or uninstall CactusMemory](docs/wiki/Installation.md#update-or-uninstall).
 
 ## Try it
@@ -31,7 +33,7 @@ Open the [wiki](docs/wiki/Home.md) for setup and troubleshooting, or read the [s
 
 ## Optional desktop builds
 
-On Linux, you can [build a standalone app from source](docs/wiki/Installation.md#optional-linux-build-from-source). After the build succeeds, `sh install.sh` in `dist/cactusmemory/` adds a menu entry and command shortcut. Skip this step for pip installations.
+On Linux, you can [build a standalone app from source](docs/wiki/Installation.md#optional-linux-build-from-source). After the build succeeds, `sh install.sh` in `dist/cactusmemory/` adds a menu entry and command shortcut. The pip version handles its own launcher.
 
 For an existing macOS beta archive, see [macOS on Apple silicon](docs/wiki/Installation.md#macos-on-apple-silicon).
 

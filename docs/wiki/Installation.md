@@ -31,7 +31,13 @@ cactusmemory
 
 Choose **Try sample library** and search for `entropy`. Press **Enter** to preview a result. Keyword search works offline. The optional model for meaning search downloads only after you confirm.
 
-In a new terminal, repeat just the activation command for your environment, then run `cactusmemory`.
+### Linux applications menu (0.2.3 and later)
+
+Pip installs the launcher and icon in your Python environment. Run `cactusmemory` once from that environment on your Linux desktop. The app registers the launcher in your applications menu so you can open **CactusMemory** without activating the environment again. Keep the environment in place.
+
+If you already have a launcher from the standalone build, it keeps its original target. To switch to the pip version, remove the old menu entry first, then start the app from the activated environment.
+
+To launch from another terminal on Linux or macOS, repeat the activation command for your environment and run `cactusmemory`.
 
 ### Update or uninstall
 
@@ -40,6 +46,8 @@ Choose **Settings → Quit CactusMemory** and activate the same environment. Run
 ```sh
 pip install --upgrade cactusmemory
 ```
+
+On Linux with version 0.2.3 or later, run `cactusmemory --remove-launcher` before uninstalling or deleting the environment. This removes the automatic per-user menu entry.
 
 To uninstall, run `pip uninstall cactusmemory`. Your local profile stays on disk. If you want to remove cached data, clear the index in each library and remove the optional model before quitting.
 
@@ -60,7 +68,7 @@ uv run --locked python scripts/build.py
 
 The build creates a standalone app in `dist/cactusmemory/`. To launch it directly, run `./dist/cactusmemory/cactusmemory`.
 
-### Optional Linux desktop launcher
+### Optional launcher for the standalone build
 
 After a successful build, you can add the app to your applications menu. From the repository root, run the following commands.
 

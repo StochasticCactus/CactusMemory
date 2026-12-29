@@ -17,6 +17,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtWidgets import QApplication
 
+from . import launcher
 from .engine import Engine
 from .shortcuts import Shortcuts
 from .window import Window
@@ -145,6 +146,13 @@ def main():
     os.umask(0o077)
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
     parser = argparse.ArgumentParser()
+    parser.set_defaults(remove_launcher=False)
+    if sys.platform == "linux" and not getattr(sys, "frozen", False):
+        parser.add_argument(
+            "--remove-launcher",
+            action="store_true",
+            help="Remove this environment's automatic applications menu entry before uninstalling",
+        )
     parser.add_argument("--show", action="store_true")
     parser.add_argument("--smoke", metavar="PDF")
     parser.add_argument("--model", metavar="FOLDER")
@@ -156,6 +164,12 @@ def main():
     args = parser.parse_args()
     if args.smoke_download and (not args.smoke or args.model):
         parser.error("Use --smoke-download with --smoke PDF and without --model")
+    if args.remove_launcher:
+        try:
+            launcher.register(remove=True)
+        except (OSError, ValueError) as error:
+            parser.error(f"Could not remove the desktop launcher: {error}")
+        return 0
     app = QApplication([sys.argv[0]])
     app.setApplicationName("CactusMemory")
     app.setDesktopFileName("org.cactusmemory.CactusMemory")
@@ -169,6 +183,11 @@ def main():
                 args.smoke_download,
             )
         return 0
+    if app.platformName() in ("xcb", "wayland", "wayland-egl"):
+        try:
+            launcher.register()
+        except (OSError, ValueError) as error:
+            print(f"Could not register the desktop launcher: {error}", file=sys.stderr)
     base = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))
     base.mkdir(parents=True, exist_ok=True, mode=0o700)
     base = base.resolve()
