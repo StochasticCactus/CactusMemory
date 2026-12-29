@@ -92,3 +92,22 @@ Run `QT_QPA_PLATFORM=offscreen TOKENIZERS_PARALLELISM=false CACTUS_TEST_MODEL=$P
 These are individual offscreen observations on Debian Linux x86-64 with Python 3.12 and Qt 6.10.3. Timing includes the desktop search delay and result delivery. The timer detects event-loop stalls. It does not measure physical keyboard or compositor latency. A separate exercise changed the query ten times while the verified model indexed 320 unique text documents. All 320 vectors were stored and the largest observed timer gap was 35 ms. Real document sizes, hardware, indexing activity and the distribution of semantic matches can change these results.
 
 The first E5 search still pays for model verification and loading. A search with no lexical matches can therefore take longer to show its first hit. The packed-vector cache is limited to 80 MiB for one unfiltered library. This excludes runtime memory and the E5 model.
+
+## Multiword search ranking
+
+Compared with main at `f213c54` on the [scientific benchmark](https://github.com/StochasticCactus/CactusMemory/blob/dd124584d22e5722b1d772def4103bf12bc745eb/docs/science.md). Both runs used the same 18 English PDFs, 962 passages and verified multilingual E5 small revision. The new run reused matching passage vectors. Keyword and standalone semantic results matched the baseline for every query.
+
+The ranking uses the larger of the keyword and semantic passage scores. At zero-based rank `i`, the keyword contribution is `0.5 / (1 + i / 10)`. Semantic candidates receive `1 / (1 + i / 10)` plus up to 0.4 for the fraction of distinct content terms present in the passage. The best semantic passage per source gets half the semantic score of the next distinct passage. The cap keeps repeated matches from adding votes indefinitely. We selected the weights using the development queries. The test papers were held out of that selection.
+
+Each row counts 27 searches. The left number is the previous hybrid result and the right number is the revised result. A page hit requires a labeled page on the target paper's visible row in the first five.
+
+| Split | Query language | Paper first | Paper in first five | Page hit |
+| --- | --- | ---: | ---: | ---: |
+| Development | Portuguese | 14 → 21 | 27 → 27 | 16 → 21 |
+| Development | English | 27 → 27 | 27 → 27 | 16 → 17 |
+| Test | Portuguese | 14 → 18 | 23 → 23 | 13 → 15 |
+| Test | English | 24 → 27 | 27 → 27 | 22 → 24 |
+
+Across the 108 searches, 14 gained a first-place hit and none lost one. Fifteen gained a labeled page and five lost one. Four Portuguese queries still missed the target paper in the first five. Variants of the same questions share targets. These results measure this small collection only.
+
+To reproduce with the benchmark files from the linked revision, follow its setup instructions and run `uv run --locked python -m scripts.science --split all --output build/results.json` with `CACTUS_TEST_MODEL` set. Compare rows by paper ID, case number, language and mode.

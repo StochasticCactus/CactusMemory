@@ -8,6 +8,12 @@ CactusMemory 0.2.2 is available on [PyPI](https://pypi.org/project/cactusmemory/
 
 Built on Fedora x86-64 with Python 3.12 using `python -m build`. Both distributions passed `python -m twine check --strict dist/*`. In a fresh Python 3.12 environment on Debian 13 x86-64 outside the checkout, `pip install cactusmemory` installed 0.2.2 from PyPI. `pip check`, `cactusmemory --help` and `QT_QPA_PLATFORM=offscreen cactusmemory --smoke example.pdf` passed with a synthetic PDF. This check did not cover a physical desktop or macOS.
 
+## Multiword search ranking
+
+The refinement worker now scores term coverage on up to 100 semantic candidates and gives a limited bonus for a second distinct passage in the same file. No model, index or settings migration is required. See [measurements and limitations](docs/verification.md#multiword-search-ranking).
+
+On Debian 13 x86-64, Ruff lint and format checks passed. With verified E5 and offscreen Qt, `uv run --locked pytest -q` passed 45 tests and `uv run --locked python scripts/build.py` passed the packaged smoke test. A physical desktop and macOS were not tested locally.
+
 ## 0.2.2 · Search responsiveness
 
 The desktop now returns keyword results first. When typing pauses, a separate queue computes the hybrid ranking using those same candidates. One local child process handles E5 startup and inference for both indexing and queries. Turning meaning search off or leaving it idle releases the worker. Unfiltered searches can reuse up to 80 MiB of packed vector data. The engine drops it on writes, profile changes and hide. Filtered searches and larger indexes stream from SQLite.
