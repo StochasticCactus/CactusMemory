@@ -1,5 +1,9 @@
 # Roadmap
 
+## Scientific search evaluation
+
+- [x] Benchmark keyword, semantic and hybrid retrieval with paired Portuguese and English queries on real English PDFs. Track displayed pages separately from paper ranks.
+
 ## Python package
 
 - [x] Document pip installation with Conda or `venv`, the optional Linux source build and desktop launcher.

@@ -1,5 +1,7 @@
 # Release candidate verification
 
+For Portuguese and English searches against real scientific PDFs, see the [scientific retrieval benchmark](science.md). It scores both the paper and the displayed page.
+
 ## Measured on Linux x86-64
 
 Debian 13, AMD EPYC 9V74 virtual CPU, about 9.7 GiB visible RAM, Python 3.12.16, Qt 6.10.3 and ONNX Runtime 1.24.4, CPU provider with two intra-op threads. The environment had no physical display. Timing excludes user typing and UI debounce.
